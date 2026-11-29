@@ -6,17 +6,17 @@ export function Arrow({ down = false }: { down?: boolean }) {
     {down ? <path d="M8 2.5v11m-4-4 4 4 4-4" /> : <path d="M3 13 13 3M5 3h8v8" />}
   </svg>
 }
-function BrandLink() {
-  return <a href="/" className="wordmark" aria-label="Brainoid home">
+function BrandLink({ name = 'Brainoid' }: { name?: string }) {
+  return <a href="/" className="wordmark" aria-label={`${name} home`}>
     <img className="wordmark-icon" src="/brainoid-logo.png" width="36" height="36" alt=""/>
-    Brainoid
+    {name}
   </a>
 }
 export function Header({ path }: { path: string }) {
-  const sections = [['/product/', 'Product'], ['/research/', 'Research'], ['/founder/', 'Founder'], ['/investors/', 'Investors']]
+  const sections = [['/product/', 'Product'], ['/research/', 'Research'], ['/founder/', 'Vision'], ['/investors/', 'Investors']]
   return <header className="header">
     <a href="#main" className="skip">Skip to content</a>
-    <BrandLink/>
+    <BrandLink name="Brainoid IO"/>
     <nav aria-label="Main navigation" className="main-nav">
       {sections.map(([url, name]) => <a key={url} href={url} aria-current={path === url ? 'page' : undefined}>{name}</a>)}
     </nav>
@@ -27,7 +27,7 @@ export function Footer() {
   return <footer className="footer">
     <BrandLink/>
     <nav aria-label="Footer navigation">
-      <a href="/product/">Product</a><a href="/research/">Research</a><a href="/founder/">Founder</a><a href="/investors/">Investors</a><a href="/contact/">Contact</a>
+      <a href="/product/">Product</a><a href="/research/">Research</a><a href="/founder/">Vision</a><a href="/investors/">Investors</a><a href="/contact/">Contact</a>
     </nav>
     <div className="footer-meta"><span>© Brainoid Technologies Ltd</span><a href={links.security}>Product privacy <Arrow/></a></div>
   </footer>

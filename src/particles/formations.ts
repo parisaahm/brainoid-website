@@ -1,130 +1,240 @@
-import { cycleVertices, otherEdges } from './research-graph'
-import { petersenEdges, petersenVertices } from './petersen'
+import { CATEGORIES, SOURCE_IDS } from '../knowledge'
+import { chapters } from '../content'
+import { cycleEdges, cycleVertices, otherEdges } from './research-graph'
 
-// Stable index i identifies the same grain in every formation.
-export const PARTICLES = 46_000
-export const RECALL_PARTICLES = 320
-export const TAU = Math.PI * 2
-type Point = [number, number, number]
+export const COUNT = 52_000
+export const COPY_COUNT = 1_680
+export type Point = readonly [number, number, number]
+type Lobe = readonly [center: Point, radii: Point]
+type Cluster = { center: Point; anchor: Point; lobes: readonly [Lobe, Lobe, Lobe] }
+const clusters: readonly Cluster[] = [
+  { center: [-1.41,.78,.00], anchor: [-1.62,.93,.38], lobes: [
+    [[-.10,-.12,.02],[.75,.42,.56]], [[-.14,.17,-.12],[.51,.47,.53]], [[.31,-.01,.06],[.46,.34,.43]],
+  ] },
+  { center: [1.38,.76,-.03], anchor: [1.53,.91,.41], lobes: [
+    [[.15,-.12,.03],[.77,.39,.49]], [[-.23,.12,-.13],[.56,.48,.57]], [[.33,.06,.04],[.52,.32,.43]],
+  ] },
+  { center: [.04,-.04,.22], anchor: [.25,-.08,.74], lobes: [
+    [[-.09,-.12,.07],[.77,.42,.55]], [[-.12,.24,-.04],[.49,.63,.49]], [[.28,-.06,.12],[.52,.36,.44]],
+  ] },
+  { center: [-1.43,-.78,.08], anchor: [-1.50,-.88,.50], lobes: [
+    [[.04,-.08,.06],[.74,.38,.48]], [[-.20,.11,-.12],[.51,.39,.57]], [[.31,-.13,.16],[.48,.33,.39]],
+  ] },
+  { center: [1.34,-.87,.14], anchor: [1.39,-.99,.58], lobes: [
+    [[.02,-.08,.03],[.59,.41,.51]], [[.13,.20,-.12],[.41,.49,.47]], [[-.21,-.14,.11],[.43,.33,.45]],
+  ] },
+]
+export const CLUSTER_CENTERS = clusters.map(({ center }) => center)
 
-export const FORM = {
-  living: 0, lifetime: 1, fragments: 2, invention: 3, models: 4,
-  information: 5, memory: 6, understanding: 7, action: 8,
-  ownership: 9, founder: 10, research: 11, closing: 12,
-} as const
-export const sceneForms = [0, 1, 2, 3, 4, 5, 9, 10, 11, 12]
-function random(seed: number) {
+type Route = { from: number; to: number; start: Point; bend: Point; end: Point }
+const routes: readonly Route[] = [
+  {from:0,to:1,start:[-.94,.86,-.03],bend:[.08,1.45,-.35],end:[.88,.83,-.02]},
+  {from:0,to:2,start:[-1.03,.51,.09],bend:[-.52,.40,.13],end:[-.25,.23,.22]},
+  {from:1,to:2,start:[1.19,.43,-.02],bend:[1.03,.07,-.14],end:[.50,.11,.16]},
+  {from:2,to:3,start:[-.37,-.09,.14],bend:[-1.77,.12,-.09],end:[-1.63,-.64,.11]},
+  {from:2,to:4,start:[.08,-.29,.11],bend:[.31,-1.06,-.02],end:[.89,-.73,.10]},
+]
+
+function routePoint({start,bend,end}:Route,t:number):Point {
+  const inv=1-t
+  return [
+    inv*inv*start[0]+2*inv*t*bend[0]+t*t*end[0],
+    inv*inv*start[1]+2*inv*t*bend[1]+t*t*end[1],
+    inv*inv*start[2]+2*inv*t*bend[2]+t*t*end[2],
+  ]
+}
+
+const linkStops = [.27,.52,.76]
+export const CLUSTER_LINKS = routes.map((route,i) => ({
+  ...route,
+  beadIds: linkStops.map((_,n)=>(20 + 3*i + n)*CATEGORIES.length + (n === 1 ? route.to : route.from)),
+  at: (t:number)=>routePoint(route,t),
+  points: Array.from({length:19},(_,j)=>routePoint(route,j/18)),
+}))
+
+// A few of the existing category beads move onto each link when knowledge connects.
+const linkBeads = new Map(CLUSTER_LINKS.flatMap(route => linkStops.map((t,n)=>[route.beadIds[n],route.at(t)] as const)))
+
+// The ivory ridge rises behind the warm folds. The cyan shoulder and violet base overlap their edges.
+const HERO_LOBES: readonly (readonly [Lobe, Lobe, Lobe])[] = [
+  [[[-1.24, .29, .02], [1.22, .58, .85]], [[-.83, .55, -.32], [.64, .48, .78]], [[-.38, .14, .49], [.94, .47, .50]]],
+  [[[1.28, -.12, .08], [1.23, .61, .95]], [[.94, .37, -.39], [.84, .67, .89]], [[1.57, -.23, .49], [.84, .45, .63]]],
+  [[[-.05, .61, -.66], [1.00, .73, .84]], [[.49, .41, -.10], [.75, .79, .70]], [[-.39, .32, -.50], [.84, .55, .75]]],
+  [[[-1.13, -.10, .61], [1.24, .57, .89]], [[-.70, -.25, 1.04], [.87, .65, .56]], [[-.38, .13, .83], [.65, .64, .52]]],
+  [[[.26, -.47, .78], [1.16, .58, .72]], [[.76, -.49, .59], [.79, .51, .76]], [[-.36, -.48, 1.07], [.69, .46, .54]]],
+]
+const HERO_ANCHORS: readonly Point[] = [
+  [-1.35, .48, .91], [1.66, -.12, 1.08], [.24, .84, .44],
+  [-1.28, -.14, 1.35], [.64, -.41, 1.32],
+]
+export const MEMORY_CENTERS: readonly Point[] = [
+  [-0.69, 0.54, 0.33], [-0.77, -0.36, 0.54], [0.67, 0.59, 0.09],
+  [0.71, -0.44, 0.18], [0.07, 0.05, -0.56],
+]
+export const SOURCE_STACK: readonly Point[] = [
+  [-1.52,.85,.16], [-1.52,.29,.19], [-.49,.05,-.46], [-1.52,-.29,.21], [-1.52,-.85,.26],
+]
+const LIBRARY_TILES: readonly Point[] = [
+  [-.91,.84,.05], [.91,.84,-.14], [-.91,-.76,-.08], [.91,-.76,.13],
+]
+export const LIBRARY_FRAME = [[-.70,-.33],[.62,-.33],[.72,-.23],[.72,.33],[-.60,.33],[-.70,.23],[-.70,-.33]] as const
+
+export function libraryTilePoint(index:number,u:number,v:number,depth=0):Point {
+  const [x,y,z]=LIBRARY_TILES[index]
+  return [x+u+v*.09,y+v+u*.095,z+u*.36-v*.23+depth]
+}
+export const CURATED: Point = [.70,.03,.22]
+export const MEMORY_ITEM: Point = [1.49,-.59,.32]
+export const MODELS: readonly Point[] = [[1.71,.80,.09], [1.85,.27,.03], [1.85,-.28,-.03], [1.71,-.82,-.09]]
+export const DEVICE_MODEL: Point = [.68,-.57,.19]
+export const CHAT: Point = [1.38,.43,.24]
+export const ANSWER_SLOT: Point = [1.38,-.44,.24]
+export const EMPLOYEE: Point = [1.38,.04,.21]
+export const WORKFLOW: readonly Point[] = [[.24,.68,.03],[.93,.02,.18],[1.70,-.65,.32]]
+export const COPY_ORIGIN: Point = [.54,.16,.44]
+
+export function randomSource(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return seed / 4294967296
   }
 }
 
-function openFold(t: number, u: number, j: number): Point {
-  // A pleated sheet changes which face catches the light as it bends through space.
-  const twist = 2.05 + 2.7 * t + 0.36 * Math.sin(t * 5.2)
-  const width = 0.45 + 0.6 * Math.pow(Math.cos(t * 1.23), 2)
-  const pleat = Math.sin(u * 45 + t * 7) * 0.036
-  const cross = u * width
-  return [
-    2.13 * t + 0.22 * Math.sin(t * 5) + 0.54 * cross * Math.sin(twist),
-    0.84 * Math.sin(t * 3.35) + 0.46 * t + cross * Math.cos(twist) + pleat,
-    0.68 * Math.cos(t * 3.45) + 1.38 * cross * Math.sin(twist) + j + pleat,
-  ]
+function place(local: Point, center: Point, stretch: Point): Point {
+  return [center[0] + local[0] * stretch[0], center[1] + local[1] * stretch[1], center[2] + local[2] * stretch[2]]
 }
 
-function seal(t: number, u: number, j: number): Point {
-  const twist = 2 * t + 0.6
-  const rib = u * (0.72 + 0.18 * Math.cos(t * 2))
-  const x = 1.74 * Math.cos(t) + rib * Math.sin(twist) * 0.75
-  const y = 0.97 * Math.sin(t * 2) + 0.26 * Math.sin(t) + rib * Math.cos(twist)
-  const z = 0.74 * Math.sin(t) + rib * Math.sin(twist) + j
-  return [x - 0.21 * y, y + 0.23 * x, z]
-}
-
-function petersen(r: number, u: number, v: number, j: number, node: boolean): { point: Point; mark: number } {
-  if (node) {
-    const [x, y, z] = petersenVertices[Math.floor(r * petersenVertices.length)]
-    const radius = Math.sqrt(v) * 0.034
-    return { point: [x + Math.cos(u * TAU) * radius, y + Math.sin(u * TAU) * radius, z], mark: 3 }
+function libraryParticle(color:number,radius:number,sweep:number,latitude:number,phase:number,mark:number):Point {
+  const index=color===2?Math.floor(mark*SOURCE_IDS.length):SOURCE_IDS.findIndex(source=>source===color)
+  const jitter=(latitude-.5)*.029
+  const depth=(mark-.5)*.098
+  if(radius<.15){
+    const distance=sweep*(LIBRARY_FRAME.length-1)
+    const side=Math.floor(distance)
+    const [u0,v0]=LIBRARY_FRAME[side], [u1,v1]=LIBRARY_FRAME[side+1]
+    const t=distance-side
+    return libraryTilePoint(index,u0+(u1-u0)*t+jitter,v0+(v1-v0)*t+jitter,depth*.45)
   }
-  const segment = r * petersenEdges.length
-  const [from, to] = petersenEdges[Math.floor(segment)]
-  const a = petersenVertices[from], b = petersenVertices[to]
-  const mark = to < 5 ? 1 : from >= 5 ? 2 : 0
-  const offset = segment % 1
-  const t = mark === 0 ? (Math.floor(offset * 16) + u * 0.48) / 16 : offset
-  return {
-    point: [a[0] + (b[0] - a[0]) * t + j * 0.11, a[1] + (b[1] - a[1]) * t + j * 0.11, a[2] + (b[2] - a[2]) * t],
-    mark,
-  }
-}
-
-function cycle(r: number, u: number, v: number, j: number, mark: number): Point {
-  const segment = r * (mark === 0 ? otherEdges.length : cycleVertices.length)
-  const index = Math.floor(segment)
-  if (mark === 2) {
-    const [x, y] = cycleVertices[index]
-    const radius = Math.sqrt(v) * 0.036
-    return [x + Math.cos(u * TAU) * radius, y + Math.sin(u * TAU) * radius, 0]
-  }
-  const [from, to] = mark === 0 ? otherEdges[index] : [index, (index + 1) % cycleVertices.length]
-  const a = cycleVertices[from], b = cycleVertices[to]
-  const offset = segment % 1
-  const f = mark === 0 ? (Math.floor(offset * 12) + u * 0.42) / 12 : offset
-  return [a[0] + (b[0] - a[0]) * f + j * 0.11, a[1] + (b[1] - a[1]) * f + j * 0.11, 0]
-}
-
-export function buildFormations(count: number) {
-  const rng = random(41141)
-  const positions = Array.from({ length: 13 }, () => new Float32Array(count * 3))
-  const groups = new Float32Array(count)
-  const diagramMarks = new Float32Array(count * 2)
-  const fragments: Point[] = [[-2.0, 1.1, -0.6], [-1.28, -1.1, 0.5], [0.36, 0.1, -0.75], [1.8, 1.05, 0.4], [2.02, -1, -0.5]]
-
-  for (let i = 0; i < count; i++) {
-    const r = rng(), u = rng(), v = rng(), w = rng(), seed = rng()
-    const strip = Math.floor(u * 108) / 108 * 2 - 1 + (v - 0.5) * 0.009
-    const j = (w - 0.5) * 0.10
-    const t = r * TAU
-    const core = seal(t, strip, j)
-    const living = openFold(-1 + r * 2, strip, j)
-    // Distant grains are already present at the start. The lifetime scene draws them in.
-    if (seed > 0.96) {
-      living[0] *= 1.2 + v * 0.35
-      living[1] *= 1.25 + v * 0.38
-      living[2] -= 2.0
+  const row=Math.floor(phase*5)
+  switch(index){
+    case 0:
+      return libraryTilePoint(index,-.54+sweep*[.97,.78,1.01,.63,.84][row],.22-row*.105+jitter,depth)
+    case 1: {
+      const u=(Math.floor(sweep*46)/45-.5)*1.14+jitter*.25
+      const envelope=.025+.205*Math.pow(Math.sin(sweep*14.2)*Math.sin(sweep*28.6),2)
+      return libraryTilePoint(index,u,(latitude*2-1)*envelope,depth)
     }
-    const band = Math.floor(r * 5)
-    const cluster = fragments[band]
-    const angle = t * 5
-    const cloudRadius = Math.sqrt(u) * 0.72
-    const split: Point = [
-      cluster[0] + Math.cos(angle) * cloudRadius + j * 1.1,
-      cluster[1] + Math.sin(angle) * cloudRadius * (0.72 + v),
-      cluster[2] + strip * 0.54,
-    ]
-    const layer = strip * 0.64
-    const stack: Point = [Math.cos(t) * (1.98 + layer), Math.sin(t) * (0.78 + layer * 0.5) + band * 0.42 - 0.84, 0.93 * Math.sin(t + layer) + j]
-    const modelSlot = seed > 0.86
-    // Model-shell grains start and finish within the same population as the core.
-    const models: Point = modelSlot ? [1.7 * Math.cos(t) + band * 0.43 - 0.9, 1.65 * Math.sin(t) + strip * 0.17, j + 0.6] : core
-    const signal: Point = [r * 4.56 - 2.28, Math.sin(t * 2.0) * (0.28 + u * 0.95) + j, strip * 0.71 + Math.cos(t) * 0.37]
-    const result: Point = [r * 4.02 - 2.01, (band - 2) * 0.39 + Math.sin(t) * 0.46 + j, strip * 0.75 + j]
-    const owned: Point = seed > 0.88
-      ? [2.39 * Math.cos(t), 1.58 * Math.sin(t) + j, 0.54 * Math.sin(t * 2)]
-      : core.map((n) => n * 0.77) as Point
-    const founder = petersen(r, u, v, j, seed > 0.82)
-    const graphMark = seed < 0.23 ? 0 : seed < 0.78 ? 1 : 2
-    diagramMarks[i * 2] = founder.mark
-    diagramMarks[i * 2 + 1] = graphMark
-    const group = i < RECALL_PARTICLES * 4 ? Math.floor(i / RECALL_PARTICLES) + 1 : 0
-    groups[i] = group + (modelSlot ? 0.25 : 0)
-    const closing: Point = group ? [0.41 * Math.cos(t) + 1.30, 0.29 * Math.sin(t) + 0.47, 0.5 + layer + j] : core
-    const states: Point[] = [
-      living, stack, split, core, models, split, stack, signal, result, owned, founder.point, cycle(r, u, v, j, graphMark), closing,
-    ]
-    states.forEach((point, state) => positions[state].set(point, i * 3))
+    case 2: {
+      const upper=phase<.56
+      const u=(upper?-.51:-.10)+sweep*(upper?.77:.64)
+      const v=(upper?.119:-.13)+(latitude-.5)*.102
+      return libraryTilePoint(index,u,v,depth)
+    }
+    default:
+      return libraryTilePoint(index,[-.55,-.46,-.32,-.45,-.55][row]+sweep*[.59,.83,.73,.61,.48][row],.22-row*.105+jitter,depth)
   }
-  return { positions, groups, diagramMarks }
+}
+
+function volume(r: number, azimuth: number, polar: number, fold: number): Point {
+  const theta = azimuth * Math.PI * 2
+  const up = 2 * polar - 1
+  const transverse = Math.sqrt(1 - up * up)
+  const radius = Math.pow(r, 0.46) * (0.87 + 0.13 * Math.sin(theta * 3 + up * 2) + 0.10 * Math.cos(theta * 5 - up))
+  let x = Math.cos(theta) * transverse * radius
+  let y = up * radius
+  let z = Math.sin(theta) * transverse * radius
+  x += 0.16 * Math.sin(y * 3.4 + z * 2 + fold) * (0.44 + Math.abs(z))
+  y += 0.19 * Math.sin(x * 2.8 + z * 1.2 + fold)
+  z += 0.12 * Math.cos(x * 3.7 - y * 1.1)
+  return [x, y, z]
+}
+
+function heroParticle(local: Point, color: number, stratum: number): Point {
+  const [main, crest, fold] = HERO_LOBES[color]
+  const [center, radii] = stratum < .54 ? main : stratum < .82 ? crest : fold
+  const [x, y, z] = place(local, center, radii)
+  // Bend nearby lobes through the same folds to break up the ridge and give the base some weight.
+  const ridge = .17 * Math.sin(x * 3.7 + z * 1.9) + .09 * Math.sin(z * 5.1 - x * 2.6)
+  const channel = (x - .18 + .30 * Math.sin(z * 2.1)) / .29
+  const cleft = .32 * Math.exp(-channel * channel)
+  const height = y + ridge - cleft
+  return [x + .09 * Math.sin(z * 3.4 + y * 1.3), height < -.62 ? -.62 + (height + .62) * .63 : height, z]
+}
+
+function clusterParticle(local: Point, color: number, stratum: number, radial: number): Point {
+  const { center, lobes: [core, crest, shoulder] } = clusters[color]
+  const [origin, radii] = stratum < .54 ? core : stratum < .81 ? crest : shoulder
+  const [x, y, z] = place(local, origin, radii)
+  const crestHeight = .095 * Math.sin(6.8*x + 3.3*z + color*1.6) + .041 * Math.cos(10*z - x*4.2)
+  const horizon = 1 + Math.max(0, radial - .968)*9
+  return place([x*horizon, (y + crestHeight)*horizon, z*horizon], center, [1,1,1])
+}
+
+export function makeCloud() {
+  const rng = randomSource(20261129)
+  const count = COUNT + COPY_COUNT
+  const poses = chapters.map(() => new Float32Array(count * 3))
+  const traits = new Float32Array(count * 4)
+  const graph = new Float32Array(count * 2)
+  const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
+  const anchors = poses.map(() => Array.from({ length: 5 }, () => [0, 0, 0] as Point))
+  for (let i = 0; i < count; i++) {
+    const copy = i >= COUNT
+    const color = copy ? 3 : i % CATEGORIES.length
+    const radius = rng(), sweep = rng(), latitude = rng(), mark = rng(), phase = rng()
+    const anchor = !copy && i === anchorIds[color]
+    const local = volume(radius, sweep, latitude, color * 0.93)
+    const original = anchor ? HERO_ANCHORS[color] : heroParticle(local, color, phase)
+    const classified = anchor ? clusters[color].anchor : clusterParticle(local, color, phase, radius)
+    const link = linkBeads.get(i)
+    const connected = link ?? classified
+    const problem = place(original, [0,0,-.08], [.68,.78,.76])
+    const library = libraryParticle(color,radius,sweep,latitude,phase,mark)
+    const entry = place(local, SOURCE_STACK[color], [.62,.25,.47])
+    const tool = color === 2 ? place(local,[.68,.04,-.06],[1.05,.61,.76]) : entry
+    const isOriginal = color !== 2 && (phase < .58 || anchor)
+    let memory = isOriginal ? entry : place(local,place(MEMORY_CENTERS[color],CURATED,[.48,.56,.67]),[.61,.48,.66])
+    if(color===2&&mark<=.083&&!anchor)memory=place(local,MEMORY_ITEM,[.27,.095,.28])
+    const retained = place(original, [-.77,.02,-.16], [.56,.75,.69])
+    const reactive = color === 0 || color === 1 ? entry : place(original, [-.97,-.29,-.19], [.48,.62,.61])
+    const employee = place(original, [-.93,.07,-.14], [.52,.71,.65])
+    const practice = color === 4 && phase > .91 ? place(local,[-.23,-.79,.37],[.42,.18,.38]) : employee
+    const autonomy = phase > .78 ? place(local,WORKFLOW[color%3],[.42,.24,.47]) : place(original,[-1.24,.03,-.16],[.40,.61,.58])
+    const owned = place(original,[-.70,.01,-.12],[.52,.74,.66])
+    const vision = place(original,[0,-.11,0],[.77,.78,.81])
+    // Share the particle budget between compact hubs, the route and the other edges.
+    const vertexIndex = Math.min(cycleVertices.length-1,Math.floor(phase/.68*cycleVertices.length))
+    let evidence=place(local,cycleVertices[vertexIndex],[.182,.176,.182])
+    if(!copy&&phase>.68){
+      const onCycle=phase<.90
+      const edges=onCycle?cycleEdges:otherEdges
+      const edgeIndex=Math.floor(sweep*edges.length)
+      const [a,b]=edges[edgeIndex]
+      const position=Math.min(.995,Math.max(.005,latitude))
+      const from=cycleVertices[a],to=cycleVertices[b]
+      const center:Point=[
+        from[0]+(to[0]-from[0])*position,
+        from[1]+(to[1]-from[1])*position,
+        from[2]+(to[2]-from[2])*position,
+      ]
+      evidence=place(local,center,[.022,.022,.022])
+      graph.set([onCycle?1:2,edgeIndex+position],i*2)
+    }else{
+      graph.set([0,vertexIndex],i*2)
+    }
+    const close = place(original,[0,0,0],[.97,.96,1])
+    const variants = [original, classified, connected, problem, library, tool, memory, retained,
+      reactive, employee, practice, autonomy, owned, vision, evidence, close]
+    if (copy) {
+      // These IDs are transient context. They never replace the source knowledge.
+      const line = Math.floor(latitude * 4)
+      variants.fill([(sweep - .5) * (1.10 - line * .16), .105 - line * .07 + (mark - .5) * .019, .04])
+    }
+    variants.forEach((point, pose) => {
+      poses[pose].set(point, i * 3)
+      if (anchor) anchors[pose][color] = point
+    })
+    traits.set([color, anchor ? 1 : link ? .981 : mark, phase, copy ? 1 : 0], i * 4)
+  }
+  return { poses, traits, graph, anchors, anchorIds }
 }
