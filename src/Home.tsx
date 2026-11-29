@@ -266,7 +266,8 @@ export function Home() {
 
     <Chapter index={SCENE.mind}>
       <Title index={SCENE.mind}>A different way to think about intelligence.</Title>
-      <p>Brainoid’s idea is that the knowledge and workflows you build should become a capability you can keep. Its graph-search experiment explored that idea with a team’s existing documentation and expertise.</p>
+      <p className="key-statement">Dr Pouya Baniasadi · Founder</p>
+      <p>What could AI do with the knowledge people have already built? Brainoid explored that question in a graph-search experiment using a team’s existing documentation and expertise. Brainoid IO brings the idea to everyday projects.</p>
       <a className="text-link" href="/founder/">Explore the company vision <Arrow/></a>
     </Chapter>
 

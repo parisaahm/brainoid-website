@@ -16,7 +16,7 @@ export const chapters = [
   ['problem', 'When context stays behind'], ['brainoid', 'Library of Knowledge'], ['tools', 'Connected tools'],
   ['memory', 'Knowledge Curator and Librarian'], ['models', 'Your Choice of Model'], ['action', 'Reactive AI'],
   ['employees', 'Autonomous AI'], ['practice', 'Learning by doing'], ['autonomy', 'Levels of autonomous work'],
-  ['ownership', 'Ownership and privacy'], ['mind', 'The thinking behind Brainoid'], ['evidence', 'Research and evidence'],
+  ['ownership', 'Ownership and privacy'], ['mind', 'The mind behind Brainoid'], ['evidence', 'Research and evidence'],
   ['closing', 'Own your intelligence'],
 ] as const
 
