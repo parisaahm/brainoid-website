@@ -1,9 +1,8 @@
-import { CATEGORIES, SOURCE_IDS } from '../knowledge'
+import { SOURCE_IDS } from '../knowledge'
 import { chapters } from '../content'
 import { cycleEdges, cycleVertices, otherEdges } from './research-graph'
 
 export const COUNT = 52_000
-export const COPY_COUNT = 1_680
 export type Point = readonly [number, number, number]
 type Lobe = readonly [center: Point, radii: Point]
 type Cluster = { center: Point; anchor: Point; lobes: readonly [Lobe, Lobe, Lobe] }
@@ -47,7 +46,7 @@ function routePoint({start,bend,end}:Route,t:number):Point {
 const linkStops = [.27,.52,.76]
 export const CLUSTER_LINKS = routes.map((route,i) => ({
   ...route,
-  beadIds: linkStops.map((_,n)=>(20 + 3*i + n)*CATEGORIES.length + (n === 1 ? route.to : route.from)),
+  beadIds: linkStops.map((_,n)=>(20 + 3*i + n)*clusters.length + (n === 1 ? route.to : route.from)),
   at: (t:number)=>routePoint(route,t),
   points: Array.from({length:19},(_,j)=>routePoint(route,j/18)),
 }))
@@ -55,7 +54,7 @@ export const CLUSTER_LINKS = routes.map((route,i) => ({
 // A few of the existing category beads move onto each link when knowledge connects.
 const linkBeads = new Map(CLUSTER_LINKS.flatMap(route => linkStops.map((t,n)=>[route.beadIds[n],route.at(t)] as const)))
 
-// The ivory ridge rises behind the warm folds. The cyan shoulder and violet base overlap their edges.
+// The central ridge rises behind the warm folds. The cyan shoulder and violet base overlap their edges.
 const HERO_LOBES: readonly (readonly [Lobe, Lobe, Lobe])[] = [
   [[[-1.24, .29, .02], [1.22, .58, .85]], [[-.83, .55, -.32], [.64, .48, .78]], [[-.38, .14, .49], [.94, .47, .50]]],
   [[[1.28, -.12, .08], [1.23, .61, .95]], [[.94, .37, -.39], [.84, .67, .89]], [[1.57, -.23, .49], [.84, .45, .63]]],
@@ -91,7 +90,6 @@ export const CHAT: Point = [1.38,.43,.24]
 export const ANSWER_SLOT: Point = [1.38,-.44,.24]
 export const EMPLOYEE: Point = [1.38,.04,.21]
 export const WORKFLOW: readonly Point[] = [[.24,.68,.03],[.93,.02,.18],[1.70,-.65,.32]]
-export const COPY_ORIGIN: Point = [.54,.16,.44]
 
 export function randomSource(seed: number) {
   return () => {
@@ -104,8 +102,7 @@ function place(local: Point, center: Point, stretch: Point): Point {
   return [center[0] + local[0] * stretch[0], center[1] + local[1] * stretch[1], center[2] + local[2] * stretch[2]]
 }
 
-function libraryParticle(color:number,radius:number,sweep:number,latitude:number,phase:number,mark:number):Point {
-  const index=color===2?Math.floor(mark*SOURCE_IDS.length):SOURCE_IDS.findIndex(source=>source===color)
+function libraryParticle(index:number,radius:number,sweep:number,latitude:number,phase:number,mark:number):Point {
   const jitter=(latitude-.5)*.029
   const depth=(mark-.5)*.098
   if(radius<.15){
@@ -172,24 +169,38 @@ function clusterParticle(local: Point, color: number, stratum: number, radial: n
 
 export function makeCloud() {
   const rng = randomSource(20261129)
-  const count = COUNT + COPY_COUNT
+  const count = COUNT
   const poses = chapters.map(() => new Float32Array(count * 3))
   const traits = new Float32Array(count * 4)
+  const librarySources = new Float32Array(count)
   const graph = new Float32Array(count * 2)
   const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
   const anchors = poses.map(() => Array.from({ length: 5 }, () => [0, 0, 0] as Point))
   for (let i = 0; i < count; i++) {
-    const copy = i >= COUNT
-    const color = copy ? 3 : i % CATEGORIES.length
+    const color = i % clusters.length
     const radius = rng(), sweep = rng(), latitude = rng(), mark = rng(), phase = rng()
-    const anchor = !copy && i === anchorIds[color]
+    const anchor = i === anchorIds[color]
     const local = volume(radius, sweep, latitude, color * 0.93)
     const original = anchor ? HERO_ANCHORS[color] : heroParticle(local, color, phase)
+    let sourceIndex = SOURCE_IDS.findIndex(group=>group===color)
+    // Extend the neighbouring colours across the ivory ridge without moving any particles.
+    if (color === 2) {
+      let nearest = Infinity
+      for (const [index,source] of SOURCE_IDS.entries()) {
+        const [x, y, z] = HERO_LOBES[source][0][0]
+        const distance = (original[0]-x)**2 + (original[1]-y)**2 + (original[2]-z)**2
+        if (distance < nearest) {
+          nearest = distance
+          sourceIndex = index
+        }
+      }
+    }
     const classified = anchor ? clusters[color].anchor : clusterParticle(local, color, phase, radius)
     const link = linkBeads.get(i)
     const connected = link ?? classified
-    const problem = place(original, [0,0,-.08], [.68,.78,.76])
-    const library = libraryParticle(color,radius,sweep,latitude,phase,mark)
+    // Shared particles fill all four tiles. Keep each tile in its own source colour.
+    librarySources[i] = color===2 ? Math.floor(mark*SOURCE_IDS.length) : sourceIndex
+    const library = libraryParticle(librarySources[i],radius,sweep,latitude,phase,mark)
     const entry = place(local, SOURCE_STACK[color], [.62,.25,.47])
     const tool = color === 2 ? place(local,[.68,.04,-.06],[1.05,.61,.76]) : entry
     const isOriginal = color !== 2 && (phase < .58 || anchor)
@@ -205,7 +216,7 @@ export function makeCloud() {
     // Share the particle budget between compact hubs, the route and the other edges.
     const vertexIndex = Math.min(cycleVertices.length-1,Math.floor(phase/.68*cycleVertices.length))
     let evidence=place(local,cycleVertices[vertexIndex],[.182,.176,.182])
-    if(!copy&&phase>.68){
+    if(phase>.68){
       const onCycle=phase<.90
       const edges=onCycle?cycleEdges:otherEdges
       const edgeIndex=Math.floor(sweep*edges.length)
@@ -223,18 +234,13 @@ export function makeCloud() {
       graph.set([0,vertexIndex],i*2)
     }
     const close = place(original,[0,0,0],[.97,.96,1])
-    const variants = [original, classified, connected, problem, library, tool, memory, retained,
+    const variants = [original, classified, connected, library, tool, memory, retained,
       reactive, employee, practice, autonomy, owned, vision, evidence, close]
-    if (copy) {
-      // These IDs are transient context. They never replace the source knowledge.
-      const line = Math.floor(latitude * 4)
-      variants.fill([(sweep - .5) * (1.10 - line * .16), .105 - line * .07 + (mark - .5) * .019, .04])
-    }
     variants.forEach((point, pose) => {
       poses[pose].set(point, i * 3)
       if (anchor) anchors[pose][color] = point
     })
-    traits.set([color, anchor ? 1 : link ? .981 : mark, phase, copy ? 1 : 0], i * 4)
+    traits.set([color, anchor ? 1 : link ? .981 : mark, phase, sourceIndex], i * 4)
   }
-  return { poses, traits, graph, anchors, anchorIds }
+  return { poses, traits, graph, anchors, anchorIds, librarySources }
 }

@@ -72,7 +72,6 @@ em{font-style:normal}
 .chapter-living{--chapter-length:134svh}
 .chapter-anatomy{--chapter-length:169svh}
 .chapter-connected{--chapter-length:219svh}
-.chapter-problem{--chapter-length:215svh}
 .product-chapter{--chapter-length:215svh}
 .chapter-brainoid,.chapter-memory,.chapter-practice{--chapter-length:238svh}
 .chapter-action{--chapter-length:216svh}
@@ -282,68 +281,6 @@ em{font-style:normal}
   .chapter-brainoid .product-stage{gap:13px}
   .product-plot-window{min-height:clamp(206px,34svh,325px)}
 }
-.chapter-problem .chapter-panel{
-  grid-template-areas:"copy cloud models";
-  grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) clamp(162px,16.8vw,276px);
-  column-gap:clamp(12px,2vw,36px);
-}
-.chapter-problem .chapter-copy{grid-area:copy;width:auto}
-.chapter-problem h2{max-width:13ch;text-wrap:initial}
-.problem-space{grid-area:cloud;align-self:stretch;min-width:0}
-.context-models{grid-area:models;display:grid;gap:14px}
-.context-model{
-  --model-accent:color-mix(in srgb,var(--model-tone) 58%,var(--ink));
-  --model-edge:var(--line);
-  min-width:0;
-  border:1px solid var(--model-edge);
-  border-top:2px solid var(--model-edge);
-  transition:border-color .30s ease;
-}
-.context-model[data-state="active"]{
-  --model-edge:color-mix(in srgb,var(--model-tone) 64%,var(--line));
-  box-shadow:0 0 22px color-mix(in srgb,var(--model-tone) 9%,transparent);
-}
-.context-model h3{
-  display:flex;align-items:center;gap:9px;
-  margin:0;padding:9px 12px;
-  background:var(--surface);
-  font:500 clamp(16px,1.65vw,25px)/1.2 var(--mono);letter-spacing:-.045em;
-}
-.context-model-symbol{
-  width:11px;height:10px;flex:none;
-  border:1px solid currentColor;
-  background:linear-gradient(currentColor,currentColor) center/100% 1px no-repeat;
-  color:var(--model-accent);
-}
-.context-model:last-child .context-model-symbol{
-  background:linear-gradient(currentColor,currentColor) left center/36% 1px no-repeat,
-    linear-gradient(currentColor,currentColor) right center/36% 1px no-repeat;
-}
-.context-model-slot{
-  position:relative;display:grid;align-content:center;gap:5px;
-  height:clamp(32px,4.5vh,48px);padding-inline:15%;
-  border-block:1px solid var(--hairline);
-  background:repeating-linear-gradient(90deg,transparent 0 16%,#a5a7ad14 16% calc(16% + 1px),transparent calc(16% + 1px) 20%);
-}
-.context-model-slot i{height:1px;background:var(--line);opacity:.52}
-.context-model-slot i:nth-child(2){width:82%}
-.context-model-slot i:nth-child(3){width:58%}
-.context-model-slot:not([data-context-receiver]) i{background:repeating-linear-gradient(90deg,var(--line) 0 10px,transparent 10px 15px)}
-.context-model[data-state="active"] .context-model-slot i{opacity:.25}
-.context-model-details{min-block-size:116px;padding:10px 12px 12px;background:var(--surface)}
-.chapter .context-model-details .readout{
-  display:flex;align-items:baseline;gap:7px;
-  margin:0;color:var(--signal);letter-spacing:.045em;font-size:clamp(10px,1vw,12px);
-}
-.context-model-details .readout::before{
-  content:"";width:5px;height:5px;flex:none;
-  border:1px solid currentColor;border-radius:50%;
-}
-.chapter .context-model[data-state="active"] .readout{color:var(--model-accent)}
-.context-model[data-state="active"] .readout::before{background:currentColor}
-.chapter .context-model-details p:not(.readout){
-  margin:6px 0 0;color:var(--signal);font-size:clamp(12px,1vw,15px);line-height:1.4;
-}
 .tour-view{margin:24px 0}
 .tour-view img{display:block;width:100%;height:auto;border:1px solid var(--line)}
 .tour-view figcaption{margin-top:8px;color:var(--muted);font:400 11px/1.45 var(--mono)}
@@ -355,16 +292,6 @@ em{font-style:normal}
   .product-plot-window{min-height:clamp(142px,22.5svh,211px)}
   .chapter-brainoid .product-plot-window{min-height:clamp(225px,31svh,275px)}
   .library-sources button{max-width:37%;padding-inline:6px;gap:5px}
-  .chapter-problem .chapter-panel{
-    grid-template-areas:"copy" "cloud" "models";
-    grid-template-columns:minmax(0,1fr);grid-template-rows:auto clamp(138px,27svh,220px) auto;
-    align-content:start;row-gap:10px;padding-block:20px 62px;
-  }
-  .chapter-problem .chapter-copy{width:min(100%,520px)}
-  .chapter-problem h2{max-width:21ch;font-size:clamp(27px,7.8vw,44px)}
-  .context-models{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-  .context-model h3,.context-model-details{padding-inline:8px}
-  .context-model-details{min-block-size:116px}
   .product-chapter h2{font-size:clamp(24px,7.2vw,44px)}
   .product-chapter .eyebrow{margin-bottom:8px}
   .product-console .selector{margin-top:10px}
@@ -375,13 +302,9 @@ em{font-style:normal}
 }
 @media(max-width:759px) and (max-height:720px){
   .product-plot-window{min-height:clamp(124px,19svh,144px)}
-  .chapter-problem .chapter-panel{
-    grid-template-rows:auto clamp(112px,19svh,137px) auto;
-    row-gap:7px;padding-block:15px 62px;
-  }
-  .context-model-details{min-block-size:104px;padding-block:8px}
+
 }
-@media(prefers-reduced-motion:reduce){.machine-letter{animation:none}.context-model{transition:none}}
+@media(prefers-reduced-motion:reduce){.machine-letter{animation:none}}
 
 .chapter-evidence .chapter-panel{
   grid-template-areas:"copy graph";
@@ -390,7 +313,7 @@ em{font-style:normal}
 }
 .chapter-evidence .chapter-copy{grid-area:copy;width:auto;max-width:530px}
 .evidence-figure{
-  --cycle-color:#e8ba79;
+  --cycle-color:#ee823d;
   grid-area:graph;
   min-width:0;margin:0;
   border:1px solid var(--hairline);
@@ -424,7 +347,7 @@ em{font-style:normal}
   color:var(--muted);font:400 clamp(10px,.92vw,13px)/1.25 var(--mono);
 }
 .evidence-graph-key span{display:inline-flex;align-items:center;gap:6px}
-.evidence-graph-key span::before{content:"";display:block;width:12px;height:1px;background:#667588}
+.evidence-graph-key span::before{content:"";display:block;width:12px;height:1px;background:#265a60}
 .evidence-graph-key .evidence-cycle-key::before{background:var(--cycle-color)}
 .evidence-graph-key strong{margin-left:auto;color:var(--cycle-color);font-weight:500}
 .chapter .evidence-figure figcaption p{margin:7px 0 0;color:var(--signal);font-size:clamp(12px,1.02vw,15px)}

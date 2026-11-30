@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Arrow, ButtonLink, SceneIndex } from './components'
 import { chapters, links, SCENE } from './content'
 import {
-  AUTONOMY, CATEGORIES, EMPLOYEES, LIBRARY, MEMORY, PRACTICE, PROCESSING, QUESTION, REACTIVE, SOURCE_IDS, TOOLS,
+  AUTONOMY, SOURCES, EMPLOYEES, LIBRARY, MEMORY, PRACTICE, PROCESSING, QUESTION, REACTIVE, TOOLS,
   tourAsset, type Stage,
 } from './knowledge'
 import { useSound } from './sound'
@@ -72,7 +72,7 @@ function ProductChapter({ view, choose, index, title, summary, stages, label, la
   const selector=<fieldset className={library?'library-sources':'selector'}>
     <legend className={library?'visually-hidden':undefined}>{label}</legend>
     <div>{stages.map(({ label },i)=><button type="button" key={label} aria-pressed={option===i}
-      style={library?{'--source-color':CATEGORIES[SOURCE_IDS[i]].color} as CSSProperties:undefined}
+      style={library?{'--source-color':SOURCES[i].color} as CSSProperties:undefined}
       onClick={()=>choose(index,i)}>{label}</button>)}</div>
   </fieldset>
   const exhibit = <div className="product-stage">
@@ -94,41 +94,6 @@ function ProductChapter({ view, choose, index, title, summary, stages, label, la
   return <Chapter index={index} layout={layout} scene={exhibit}><Title index={index}>{title}</Title></Chapter>
 }
 
-const FIRST_MODEL_STATES = [
-  { status: 'Ready to receive', caption: 'Receives only the context you share.' },
-  { status: 'Receiving context', caption: 'A selected portion of your knowledge travels here.' },
-  { status: 'Context available', caption: 'Model A can use the context you shared.' },
-  { status: 'Connection closed', caption: 'The shared context was available to Model A.' },
-] as const
-
-function ContextModel({ name, tone, status, caption, state, typing, receiver = false }: {
-  name: string; tone: string; status: string; caption: string; state: 'active' | 'waiting' | 'closed'; typing: boolean; receiver?: boolean
-}) {
-  return <article className="context-model" data-state={state} style={{'--model-tone':tone} as CSSProperties}>
-    <h3><span className="context-model-symbol" aria-hidden="true"/>{name}</h3>
-    <div className="context-model-slot" data-context-receiver={receiver?'':undefined} aria-hidden="true">
-      <i/><i/><i/>
-    </div>
-    <div className="context-model-details">
-      <p className="readout"><MachineText key={status} text={status} active={typing}/></p>
-      <p><MachineText key={caption} text={caption} active={typing} delay={150}/></p>
-    </div>
-  </article>
-}
-
-function ContextComparison({ step, typing }: { step: StoryView['problemStep']; typing:boolean }) {
-  const changed=step===3
-  return <>
-    <div className="problem-space" aria-hidden="true"/>
-    <div className="context-models">
-      <ContextModel name="Model A" tone={CATEGORIES[3].color} {...FIRST_MODEL_STATES[step]} state={changed?'closed':'active'} typing={typing} receiver/>
-      <ContextModel name="Model B" tone={CATEGORIES[1].color} state={changed?'active':'waiting'} typing={typing}
-        status={changed?'Context gap':'Awaiting switch'}
-        caption={changed?'Previous context may be missing. Carryover depends on memory and export features.':'The next service has its own memory and export options.'}/>
-    </div>
-  </>
-}
-
 function EvidenceGraph({ visited, closed }: StoryView['cycle']) {
   return <figure className="evidence-figure" aria-labelledby="evidence-graph-title" aria-describedby="evidence-graph-caption">
     <div className="evidence-figure-header">
@@ -148,7 +113,7 @@ function EvidenceGraph({ visited, closed }: StoryView['cycle']) {
 }
 
 export function Home() {
-  const [view,setView] = useState<StoryView>({chapter:0,problemStep:0,cycle:{visited:0,closed:false},demo:null})
+  const [view,setView] = useState<StoryView>({chapter:0,cycle:{visited:0,closed:false},demo:null})
   const scene = useRef<ReturnType<typeof mountScene> | null>(null)
   const track = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), staticCanvas = useRef<HTMLCanvasElement>(null)
   const sound = useSound()
@@ -191,14 +156,15 @@ export function Home() {
     <Chapter index={SCENE.living} layout="center">
       <h1 id="chapter-title-0">What if your knowledge<br className="hero-break"/> was alive?</h1>
       <p>Brainoid IO connects notes, recordings and AI conversations in a private memory on your Mac.</p>
+      <span className="visually-hidden">Knowledge sources: {SOURCES.map(source=>source.name).join(', ')}.</span>
       <a className="hero-scroll" href="#discover"><span>Scroll to discover</span><Arrow down/></a>
     </Chapter>
 
     <Chapter index={SCENE.anatomy}>
       <Title index={SCENE.anatomy}>Your knowledge is more than information.</Title>
-      <p>Ideas, conversations and lessons accumulate across a lifetime.</p>
-      <ul className="category-index" aria-label="Knowledge categories">
-        {CATEGORIES.map(c=><li key={c.name}><span className="category-dot" style={{backgroundColor:c.color}}/>{c.name}</li>)}
+      <p>Notes, meeting recordings and past AI sessions can share a workspace on your Mac.</p>
+      <ul className="category-index" aria-label="Knowledge sources">
+        {SOURCES.map(c=><li key={c.name}><span className="category-dot" style={{backgroundColor:c.color}}/>{c.name}</li>)}
       </ul>
     </Chapter>
 
@@ -206,16 +172,12 @@ export function Home() {
       <Title index={SCENE.connected}>Knowledge grows when you connect it.</Title>
       <p>A brief in Notes can meet a discussion recorded in Speech. Both can inform a later AI conversation.</p>
       <div className="category-controls" aria-label="Examples of connected knowledge">
-        {CATEGORIES.map((c,i)=><button type="button" key={c.name} aria-pressed={i===category}
+        {SOURCES.map((c,i)=><button type="button" key={c.name} aria-pressed={i===category}
           onClick={()=>choose(SCENE.connected,i)}>
           <span className="category-dot" style={{backgroundColor:c.color}}/>{c.name}
         </button>)}
       </div>
-      <p className="example-line" aria-live={view.demo?.manual?'polite':'off'}>{CATEGORIES[category].example}</p>
-    </Chapter>
-
-    <Chapter index={SCENE.problem} scene={<ContextComparison step={view.chapter<SCENE.problem ? 0 : view.chapter>SCENE.problem ? 3 : view.problemStep} typing={view.chapter===SCENE.problem}/>}>
-      <Title index={SCENE.problem}>Your knowledge shouldn’t have to start over.</Title>
+      <p className="example-line" aria-live={view.demo?.manual?'polite':'off'}>{SOURCES[category].example}</p>
     </Chapter>
 
     <ProductChapter {...controls} index={SCENE.library} title="Meet Brainoid IO."

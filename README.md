@@ -1,6 +1,6 @@
 # Brainoid
 
-A sixteen-chapter scroll experience built with React, TypeScript, Vite and a persistent WebGL2 canvas. It uses the original Brainoid logo, a brand-derived particle palette, IBM Plex Mono and original procedural Web Audio.
+A fifteen-chapter scroll experience built with React, TypeScript, Vite and a persistent WebGL2 canvas. It uses the original Brainoid logo, a brand-derived particle palette, IBM Plex Mono and original procedural Web Audio.
 
 ## Run locally
 

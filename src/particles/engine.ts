@@ -1,8 +1,8 @@
 import { SCENE } from '../content'
-import { CATEGORIES, SOURCE_IDS, TOOLS } from '../knowledge'
+import { SOURCES, SOURCE_IDS, groupColor, TOOLS } from '../knowledge'
 import { clamp, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
 import {
-  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CLUSTER_LINKS, COPY_COUNT, COPY_ORIGIN, COUNT,
+  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CLUSTER_LINKS, COUNT,
   CURATED, DEVICE_MODEL, EMPLOYEE, LIBRARY_FRAME, MEMORY_ITEM, MODELS, SOURCE_STACK,
   WORKFLOW, libraryTilePoint, makeCloud, type Point,
 } from './formations'
@@ -12,7 +12,7 @@ import { streams, type Stream } from './staging'
 
 export type DemoView = { chapter: DemoChapter; step: number; option: number; ready: boolean; manual: boolean }
 export type StoryView = {
-  chapter: number; problemStep: 0 | 1 | 2 | 3; demo: DemoView | null
+  chapter: number; demo: DemoView | null
   cycle: { visited:number; closed:boolean }
 }
 type ManualChoice = { chapter: DemoChapter; step: number; option: number; previous: number; startedAt: number; scrollY:number }
@@ -21,10 +21,12 @@ type View = {
   graphWeight:number; graphProgress:number; productPlot?:ScreenBox
 }
 type ScreenBox = { x:number; y:number; width:number; height:number }
-type Receiver = { point:Point; scale:number }
 type Cloud = ReturnType<typeof makeCloud>
-const palette = CATEGORIES.flatMap(({color})=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255))
-const choiceDuration=1080
+const libraryWeight = (f:Frame) => f.chapter===SCENE.library ? 1-f.mix : f.next===SCENE.library ? f.mix : 0
+const palette = SOURCES.flatMap(({color})=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255))
+const choiceDuration=780
+const particleBudgets=[COUNT,38000,27000,18000,12000]
+const qualitySampleFrames=45
 const blendPoint = (a:Point,b:Point,t:number):Point => [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]
 const arcPoint = (from:Point,to:Point,t:number,lift:number):Point => {
   const [x,y,z]=blendPoint(from,to,t)
@@ -36,16 +38,6 @@ function project([x,y,z]:Point,v:View) {
   const x1=c*x+s*z,z1=-s*x+c*z
   const k=6.5/(6.5-(e*y+d*z1))
   return [v.cx+x1*v.scale*k,v.cy-(d*y-e*z1)*v.scale*k] as const
-}
-
-function receiverAt(box:ScreenBox,v:View):Receiver {
-  // Keep the landing point in the slot as the camera moves around the cloud.
-  const depth=.20
-  const factor=v.scale*6.5/(6.5-depth)
-  const x=(box.x-v.cx)/factor,y=(v.cy-box.y)/factor
-  const c=Math.cos(v.yaw),s=Math.sin(v.yaw),d=Math.cos(v.pitch),e=Math.sin(v.pitch)
-  const z1=d*depth-e*y
-  return {point:[c*x-s*z1,d*y+e*depth,s*x+c*z1],scale:Math.min(box.width*.61,box.height*2.6)/factor}
 }
 
 function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
@@ -64,7 +56,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   gl.useProgram(program)
   const vao=gl.createVertexArray()
   gl.bindVertexArray(vao)
-  const buffers=[...cloud.poses,cloud.traits,cloud.graph].map(array=>{
+  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources].map(array=>{
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
     gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);return buffer
   })
@@ -75,29 +67,32 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   }
   attr('aTraits',cloud.poses.length,4)
   attr('aGraph',cloud.poses.length+1,2)
+  attr('aLibrarySource',cloud.poses.length+2,1)
   const uniform=(name:string)=>gl.getUniformLocation(program,'u'+name)
-  const size=uniform('Size'),center=uniform('Center'),angles=uniform('Angles'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
-  const blend=uniform('Blend'),time=uniform('Time'),copy=uniform('Copy'),copyAlpha=uniform('CopyAlpha'),copyEnd=uniform('CopyReceiver'),detail=uniform('Detail')
+  const size=uniform('Size'),center=uniform('Center'),rotation=uniform('Rotation'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
+  const blend=uniform('Blend'),time=uniform('Time')
   const flowTargets=uniform('Streams[0]'),flowSources=uniform('Origins[0]'),flowLines=uniform('Lines[0]')
   const targets=new Float32Array(20),sources=new Float32Array(20),formats=new Float32Array(5)
   const linkIds=uniform('LinkIds'),linkBeads=uniform('LinkBeads[0]')
   const graph=uniform('Graph')
+  const library=uniform('LibraryWeight')
   const linkSamples=new Float32Array(12)
   gl.uniform3fv(uniform('Colors[0]'),palette)
   gl.uniform3fv(uniform('ClusterCenters[0]'),CLUSTER_CENTERS.flat())
-  gl.uniform3fv(uniform('CopyOrigin'),COPY_ORIGIN)
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL)
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
   let prev=-1
   return {
-    draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number,activeLink:number,receiver:Receiver|null){
+    draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number,activeLink:number){
       const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
       if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py;gl.viewport(0,0,px,py)}
       if(prev!==f.chapter){attr('aFrom',f.chapter,3);attr('aTo',f.next,3);prev=f.chapter}
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       gl.uniform2f(size,v.width,v.height);gl.uniform2f(center,v.cx-v.width/2,v.height/2-v.cy)
-      gl.uniform2f(angles,v.yaw,v.pitch);gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
+      gl.uniform4f(rotation,Math.cos(v.yaw),Math.sin(v.yaw),Math.cos(v.pitch),Math.sin(v.pitch))
+      gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
       gl.uniform2f(graph,v.graphWeight,v.graphProgress)
+      gl.uniform1f(library,libraryWeight(f))
       gl.uniform2f(category,lerp(Number(f.chapter===1||f.chapter===2),Number(f.next===1||f.next===2),f.mix),selectedCategory)
       const route=CLUSTER_LINKS[activeLink]
       if(route){
@@ -111,7 +106,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
         gl.uniform3i(linkIds,route.beadIds[0],route.beadIds[1],route.beadIds[2])
         gl.uniform4fv(linkBeads,linkSamples)
       }else gl.uniform3i(linkIds,-1,-1,-1)
-      gl.uniform1f(blend,f.mix);gl.uniform1f(time,clock);gl.uniform1f(copy,f.copy);gl.uniform1f(copyAlpha,f.copyAlpha)
+      gl.uniform1f(blend,f.mix);gl.uniform1f(time,clock)
       targets.fill(0);sources.fill(0);formats.fill(0)
       for(const flow of flows){
         targets.set(flow.to,flow.category*4);targets[flow.category*4+3]=flow.amount
@@ -119,12 +114,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
         formats[flow.category]=Number(Boolean(flow.lines))
       }
       gl.uniform4fv(flowTargets,targets);gl.uniform4fv(flowSources,sources);gl.uniform1fv(flowLines,formats)
-      gl.uniform1f(detail,n<30000?1.14:1)
       gl.drawArrays(gl.POINTS,0,n)
-      if(f.copyAlpha>.009&&receiver){
-        gl.uniform4f(copyEnd,...receiver.point,receiver.scale)
-        gl.drawArrays(gl.POINTS,COUNT,COPY_COUNT)
-      }
     },
     dispose(){buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteVertexArray(vao);gl.deleteProgram(program)},
   }
@@ -132,28 +122,28 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
 
 function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
   const ctx=canvas.getContext('2d')
-  return (f:Frame,v:View,flows:Stream[],receiver:Receiver|null)=>{
+  return (f:Frame,v:View,flows:Stream[])=>{
     if(!ctx)return
-    canvas.width=v.width;canvas.height=v.height
+    const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
+    if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py}
+    ctx.setTransform(px/v.width,0,0,py/v.height,0,0)
+    ctx.clearRect(0,0,v.width,v.height)
     const a=cloud.poses[f.chapter],b=cloud.poses[f.next]
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
+    const tileWeight=libraryWeight(f)
     const drawParticle=(i:number)=>{
-      const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2],isCopy=i>=COUNT
-      if(isCopy&&(!receiver||f.copyAlpha<.02))return
+      const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
       let p:Point=[lerp(a[k],b[k],f.mix),lerp(a[k+1],b[k+1],f.mix),lerp(a[k+2],b[k+2],f.mix)]
-      const flow = mark<=.083&&!isCopy ? byColor.get(c) : undefined
-      if(isCopy&&receiver){
-        const {point,scale}=receiver
-        const end:Point=[point[0]+b[k]*scale,point[1]+b[k+1]*scale,point[2]+b[k+2]*scale]
-        p=arcPoint(COPY_ORIGIN,end,ease((f.copy-seed*.45)/.53),.22)
-      }
-      else if(flow)p=blendPoint(p,arcPoint(flow.from,flow.to,ramp(flow.amount,seed*.32,.68+seed*.32),.18),ramp(flow.amount,0,.17))
+      const flow = mark<=.083 ? byColor.get(c) : undefined
+      if(flow)p=blendPoint(p,arcPoint(flow.from,flow.to,ramp(flow.amount,seed*.32,.68+seed*.32),.18),ramp(flow.amount,0,.17))
       const [x,y]=project(p,v)
       const graphRole=cloud.graph[i*2]
       const onEdge=graphRole>0&&v.graphWeight>.4
       const visitedEdge=graphRole===1&&cloud.graph[i*2+1]<=v.graphProgress
-      ctx.fillStyle=onEdge?(visitedEdge?'#e8ba79':'#465063'):CATEGORIES[c].color
-      ctx.globalAlpha=(.39+.40*clamp(.5+p[2]*.33))*(isCopy?f.copyAlpha:1-(flow?.fade??0))
+      const source = tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
+      const color = SOURCES[source].color
+      ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):color
+      ctx.globalAlpha=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))
       const radius=onEdge?(visitedEdge?.72:.53):.52+.61*mark**3+2.9*mark**34*clamp(v.scale/135)
       ctx.beginPath()
       ctx.arc(x,y,radius,0,Math.PI*2)
@@ -173,10 +163,10 @@ function activeClusterLink(category:number){
   return CLUSTER_LINKS.findIndex(({from,to})=>from===category&&to===other||to===category&&from===other)
 }
 const heroLabelOffsets = [
-  [-129,-76], [136,-72], [134,-69],
+  [-129,-76], [136,-72],
 ]
 const compactHeroLabelOffsets = [
-  [-51,-62], [57,-73], [63,-54],
+  [-51,-62], [57,-73],
 ]
 const clusterLabelOffsets = [[-109,-66],[107,-62],[111,-9],[-114,55],[103,54]]
 const compactClusterLabelOffsets = [[-51,-41],[44,-40],[65,-1],[-44,38],[47,37]]
@@ -208,7 +198,7 @@ function clusterConnections(svg:SVGSVGElement){
     line.classList.add('cluster-link-line')
     for(const path of [halo,line])path.style.stroke=`url(#${gradient.id})`
     const ports=[from,to].map((category,n)=>{
-      const color=CATEGORIES[category].color,stop=create('stop'),dot=create('circle')
+      const color=groupColor(category===2?(from===2?to:from):category),stop=create('stop'),dot=create('circle')
       stop.setAttribute('offset',String(n))
       stop.setAttribute('stop-color',color)
       gradient.append(stop)
@@ -253,7 +243,7 @@ function overlay(world:HTMLElement){
   const pins=Array.from(svg.querySelectorAll<SVGCircleElement>('circle.anchor-pin'))
   const drawClusterLinks=clusterConnections(svg)
   const noteKey=Array(labels.length).fill('')
-  return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,age:number,modelBlend:Float32Array,flows:Stream[],activeLink:number,receiver:Receiver|null)=>{
+  return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,age:number,modelBlend:Float32Array,flows:Stream[],activeLink:number)=>{
     const notes:Note[]=[],traces:Trace[]=[]
     const anchored=(c:number)=>blendPoint(cloud.anchors[f.chapter][c],cloud.anchors[f.next][c],f.mix)
     const mobile=v.compact
@@ -278,28 +268,23 @@ function overlay(world:HTMLElement){
     }
     if(f.chapter===0){
       const offsets=mobile?compactHeroLabelOffsets:heroLabelOffsets
-      CATEGORIES.forEach((category,i)=>{
+      SOURCE_IDS.forEach((source,i)=>{
         if(age<=.36+.25*i)return
         const [dx,dy]=offsets[i]??[0,0]
-        const rise=category.short==='DISCOVERY' ? Math.max(dy,-v.height*(mobile?.075:.10)) : dy
-        const lowerSide=category.short==='CONVERSATION'?-1:category.short==='LESSON'?1:undefined
-        notes.push({text:category.short,at:anchored(i),dx,dy:rise,lowerSide})
+        const lowerSide=i===2?-1:i===3?1:undefined
+        notes.push({text:SOURCES[i].name,at:anchored(source),dx,dy,lowerSide})
       })
     }
     if(f.chapter===1||f.chapter===2){
       const offsets=mobile?compactClusterLabelOffsets:clusterLabelOffsets
       const selected=demo?.chapter===2?demo.option:-1
-      CATEGORIES.forEach((c,i)=>note(c.name.toUpperCase(),anchored(i),offsets[i][0],offsets[i][1],i===selected?c.color:undefined,c.color))
+      SOURCES.forEach((source,i)=>note(source.name,anchored(source.group),offsets[source.group][0],offsets[source.group][1],i===selected?source.color:undefined,source.color))
     }
     const option=demo?.option??0
     const accent='#e3ded5',gap=mobile?21:31
-    if(f.chapter===SCENE.problem){
-      note('ORIGINAL KNOWLEDGE',[-.11,1.04,.23],0,-gap,accent)
-      if(receiver)link(COPY_ORIGIN,receiver.point,f.copy*(1-ramp(f.t,.56,.73)),CATEGORIES[3].color,.24)
-    }
     if(f.chapter===SCENE.library){
       SOURCE_IDS.forEach((id,i)=>{
-        const selected=option===i, color=CATEGORIES[id].color
+        const selected=option===i, color=groupColor(id)
         traces.push({points:LIBRARY_FRAME.map(([u,y])=>libraryTilePoint(i,u,y)),
           color,opacity:selected?.68:.32,weight:selected?1.5:1})
         traces.push({points:LIBRARY_FRAME.slice(0,3).map(([u,y])=>libraryTilePoint(i,u,y-.047,-.10)),
@@ -312,7 +297,7 @@ function overlay(world:HTMLElement){
       SOURCE_IDS.forEach((id,i)=>{
         const [x,y,z]=SOURCE_STACK[id]
         const label=f.chapter===SCENE.tools?TOOLS[i].label:['Project brief','Meeting notes','Project questions','Code history'][i]
-        note(label.toUpperCase(),[x,y,z+.48],0,mobile?-8:-10,CATEGORIES[id].color)
+        note(label.toUpperCase(),[x,y,z+.48],0,mobile?-8:-10,groupColor(id))
       })
       note(f.chapter===SCENE.memory?'AUTO-MEMORY':'CONNECTED CONTEXT',CURATED,0,-(mobile?42:58),accent)
       if(f.chapter===SCENE.memory){
@@ -320,7 +305,7 @@ function overlay(world:HTMLElement){
         shape(MEMORY_ITEM,0,removed?.06:.73,removed?.27:.76,.40,.17)
         const itemLabels=['RECALLED PRIORITY','RESEARCH PRIORITY','PRIORITY / REVISED','PRIORITY / REMOVED']
         note(option===3&&!removed?'FORGET / PREVIEW':itemLabels[option],MEMORY_ITEM,0,gap,accent)
-        if(option===0)for(const id of [0,1])link(SOURCE_STACK[id],CURATED,.94,CATEGORIES[id].color,.08)
+        if(option===0)for(const id of [0,1])link(SOURCE_STACK[id],CURATED,.94,groupColor(id),.08)
       }
     }
     if(f.chapter===SCENE.models){
@@ -334,8 +319,8 @@ function overlay(world:HTMLElement){
       })
     }
     if(f.chapter===SCENE.action){
-      note('PROJECT BRIEF',SOURCE_STACK[0],0,-gap,CATEGORIES[0].color)
-      note('MEETING NOTES',SOURCE_STACK[1],0,gap,CATEGORIES[1].color)
+      note('PROJECT BRIEF',SOURCE_STACK[0],0,-gap,SOURCES[0].color)
+      note('MEETING NOTES',SOURCE_STACK[1],0,gap,SOURCES[1].color)
       shape(CHAT,0,option<2?1:.25,1,.64,.25)
       note('FIELDWORK / CHAT',CHAT,0,-gap,accent)
       if(option===2){
@@ -352,7 +337,7 @@ function overlay(world:HTMLElement){
       if(f.chapter===SCENE.practice){
         const agenda:Point=option===3?[1.40,.44,.23]:[1.40,-.44,.23]
         if(option>0)note(option===3?'REVISED AGENDA':'DRAFT AGENDA',agenda,0,option===3?-14:gap)
-        if(option>=2)note('FEEDBACK',[-.24,-.79,.37],0,gap,CATEGORIES[4].color)
+        if(option>=2)note('FEEDBACK',[-.24,-.79,.37],0,gap,SOURCES[3].color)
       }
     }
     if(f.chapter===SCENE.autonomy){
@@ -379,7 +364,7 @@ function overlay(world:HTMLElement){
     }
     if(f.chapter===SCENE.closing)note('KNOWLEDGE / CONNECTED',anchored(2),mobile?10:55,-31)
     if(f.chapter!==SCENE.models)for(const flow of flows){
-      link(flow.from,flow.to,flow.amount*(1-(flow.fade??0)*.96),CATEGORIES[flow.category].color)
+      link(flow.from,flow.to,flow.amount*(1-(flow.fade??0)*.96),groupColor(flow.category))
     }
     svg.setAttribute('viewBox',`0 0 ${v.width} ${v.height}`)
     ;(layer as HTMLElement).style.opacity=f.alpha.toFixed(3)
@@ -439,18 +424,15 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   const panels=sections.map(section=>section.querySelector<HTMLElement>('.chapter-panel')!)
   const productWindows=panels.map(panel=>panel.querySelector<HTMLElement>('.product-plot-window'))
   const libraryButtons=[...track.querySelectorAll<HTMLButtonElement>('.library-sources button')]
-  const problemSpace=track.querySelector<HTMLElement>('.problem-space')
-  const receiverSlot=track.querySelector<HTMLElement>('[data-context-receiver]')
   const evidenceSpace=track.querySelector<HTMLElement>('.evidence-plot-window')
   const prefers=matchMedia('(prefers-reduced-motion: reduce)')
   const phoneLayout=matchMedia('(max-width:759px)')
-  const budget=[COUNT,38000,27000,18000]
   const modelBlend=new Float32Array(4)
   const scrollCue=track.querySelector<HTMLElement>('.hero-scroll')
   let engine:ReturnType<typeof webgl>=null
-  let width=1,height=1,raf=0,last=0,tier=0,frames=0,frameTime=0,born=0,active=true,lost=false
+  let width=1,height=1,raf=0,last=0,born=0,active=true,lost=false
+  let tier=0,frames=0,frameTime=0,fastFrames=0,healthySamples=0,fastCadence=false
   let ranges:{start:number;hold:number;end:number}[]=[]
-  let problemLayout:{cloud:ScreenBox;slot:ScreenBox}|null=null
   let evidenceLayout:ScreenBox|null=null
   let productLayouts:(ScreenBox|null)[]=[]
   let state='',renderMode=''
@@ -458,16 +440,37 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   let yaw=0,pitch=0,targetX=0,targetY=0
   function start(){try{engine=webgl(canvas,cloud)}catch{engine=null}}
   function schedule(){if(!raf&&active&&!document.hidden)raf=requestAnimationFrame(tick)}
+  function resetFrameSample(){
+    last=0;frames=0;frameTime=0;fastFrames=0;healthySamples=0;fastCadence=false
+  }
+  function adjustParticleBudget(dt:number){
+    frameTime+=dt
+    if(dt<21)fastFrames++
+    if(++frames<qualitySampleFrames)return
+
+    // A browser delivering a steady 30 Hz should retain detail.
+    // Use a tighter budget after observing a sustained faster frame cadence.
+    fastCadence ||= fastFrames>=qualitySampleFrames/3
+    const average=frameTime/frames
+    if(average>(fastCadence?24:38)){
+      tier=Math.min(tier+1,particleBudgets.length-1)
+      healthySamples=0
+    }else if(average<(fastCadence?19:35)){
+      if(++healthySamples>=4){
+        tier=Math.max(tier-1,0)
+        healthySamples=0
+      }
+    }else healthySamples=0
+    frames=0;frameTime=0;fastFrames=0
+  }
   function measure(){
-    width=document.documentElement.clientWidth;height=innerHeight
+    const nextWidth=document.documentElement.clientWidth,nextHeight=innerHeight
+    if(width!==nextWidth||height!==nextHeight)resetFrameSample()
+    width=nextWidth;height=nextHeight
     const inset=document.querySelector('header')?.getBoundingClientRect().height??0
     const boxOf=(node:HTMLElement,panel:HTMLElement):ScreenBox=>{
       const {left,top,width,height}=node.getBoundingClientRect()
       return {x:left+width/2,y:inset+top-panel.getBoundingClientRect().top+height/2,width,height}
-    }
-    const panel=problemSpace?.parentElement
-    if(panel&&problemSpace&&receiverSlot){
-      problemLayout={cloud:boxOf(problemSpace,panel),slot:boxOf(receiverSlot,panel)}
     }
     const evidencePanel=evidenceSpace?.closest<HTMLElement>('.chapter-panel')
     if(evidencePanel&&evidenceSpace)evidenceLayout=boxOf(evidenceSpace,evidencePanel)
@@ -481,7 +484,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   }
   function tick(now:number){
     raf=0
-    if(!ranges.length)return
+    if(!active||document.hidden||!ranges.length)return
     if(!born)born=now
     // The browser rounds native fragment destinations to device pixels.
     const scrollPosition=scrollY+1.5
@@ -490,6 +493,11 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const compact=phoneLayout.matches
     const f=sceneFrame(chapter,clamp((scrollPosition-range.start)/(range.hold-range.start)),chapter===SCENE.closing?0:clamp((scrollPosition-range.hold)/(range.end-range.hold)),compact)
     const staticMode=prefers.matches||!engine||lost
+    const mode=staticMode?'static':'webgl'
+    if(mode!==renderMode){
+      world.dataset.render=mode;canvas.hidden=staticMode;stillCanvas.hidden=!staticMode;renderMode=mode
+      resetFrameSample()
+    }
     const scroll=scrollDemo(f)
     if(manual){
       if(manual.chapter!==scroll?.chapter)manual=null
@@ -505,10 +513,10 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const ready=staticMode||progress>=threshold
     demo=scroll?{chapter:scroll.chapter,step:scroll.step,option,ready,manual:!!manual}:null
     if(scrollCue)scrollCue.style.opacity=chapter===0 ? String(1-ease((f.t-.18)/.38)) : '0'
-    const dt=last?Math.min(now-last,90):16.7;last=now
-    if(!staticMode&&++frames<=90)frameTime+=dt
-    if(frames===90){if(frameTime/90>24&&tier<3)tier++;frames=0;frameTime=0}
-    const easeIn=staticMode?1:1-Math.exp(-dt/184)
+    const dt=last?Math.min(now-last,90):16.7
+    if(!staticMode&&last)adjustParticleBudget(dt)
+    last=now
+    const easeIn=staticMode?1:1-Math.exp(-dt/85)
     yaw=lerp(yaw,targetX*.13,easeIn);pitch=lerp(pitch,targetY*.09,easeIn)
     modelBlend.fill(0)
     if(chapter===SCENE.models){
@@ -524,6 +532,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       for(const flow of moving)flow.amount*=settle
     }
     const hero=chapter===0 ? 1-f.mix : 0
+    const clock=(now-born)/1000
+    const drift=lerp(Math.sin(clock*.22)*.046,Math.sin(clock*.66)*.085,hero)
     const shortHero=(width>height ? clamp((570-height)/180) : 0)*hero
     const portraitClearance=compact?(Math.max(0,780-height)*.26+clamp((378-width)/58)*20)*hero:0
     const shortAction=compact&&height<=730?lerp(Number(chapter>=SCENE.library&&chapter<=SCENE.ownership),Number(f.next>=SCENE.library&&f.next<=SCENE.ownership),f.mix):0
@@ -535,8 +545,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const v:View={
       width,height,compact,cx:f.x*width,cy:(f.y+.048*shortHero-.043*shortAction-.016*shortClusters)*height+portraitClearance,
       scale,
-      yaw:staticMode?0:yaw+Math.sin(now*.00022)*.046,pitch:f.pitch+(staticMode?0:pitch),
-      dpr:Math.min(devicePixelRatio||1,compact?1.35:1.65)*(1-tier*.09),
+      yaw:staticMode?0:yaw+drift,pitch:f.pitch+(staticMode?0:pitch),
+      dpr:Math.min(devicePixelRatio||1,compact?1.5:2,Math.max(1,Math.sqrt(4_000_000/(width*height)))),
       graphWeight,graphProgress,
     }
     const productFrom=productLayouts[chapter],productTo=productLayouts[f.next]
@@ -561,47 +571,39 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
         button.style.setProperty('--source-y',`${(y-top+28).toFixed(1)}px`)
       })
     }
-    const problemWeight=chapter===SCENE.problem ? 1-f.mix : f.next===SCENE.problem ? f.mix : 0
-    if(problemLayout&&problemWeight>0){
-      const {x,y,width,height}=problemLayout.cloud
-      v.cx=lerp(v.cx,x,problemWeight);v.cy=lerp(v.cy,y,problemWeight)
-      v.scale=lerp(v.scale,Math.min(width*.31,height*.40,175),problemWeight)
-    }
     if(evidenceLayout&&graphWeight>0){
       const {x,y,width,height}=evidenceLayout
       v.cx=lerp(v.cx,x,graphWeight);v.cy=lerp(v.cy,y-height*.026,graphWeight)
       v.scale=lerp(v.scale,Math.min(width*.252,height*.276,162),graphWeight)
       v.yaw+=(.54+(staticMode?0:graphProgress*.018))*graphWeight
     }
-    const receiver=chapter===SCENE.problem&&problemLayout ? receiverAt(problemLayout.slot,v) : null
-    const mode=staticMode?'static':'webgl'
-    if(mode!==renderMode){world.dataset.render=mode;canvas.hidden=staticMode;stillCanvas.hidden=!staticMode;renderMode=mode}
-    const problemStep=chapter===SCENE.problem ? f.t<.13?0:f.t<.48?1:f.t<.73?2:3 : 0
     const cycle={visited:chapter<SCENE.evidence?0:Math.min(cycleVertices.length,Math.floor(graphProgress)+1),closed:graphProgress===cycleVertices.length}
-    const view:StoryView={chapter,problemStep,cycle,demo}
-    const key=`${chapter}:${problemStep}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
+    const view:StoryView={chapter,cycle,demo}
+    const key=`${chapter}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
     if(key!==state){onView(view);state=key}
     onProgress(f)
-    const selectedCategory=demo?.chapter===2?demo.option:-1
+    const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
     const activeLink=activeClusterLink(selectedCategory)
-    drawOverlay(f,v,demo,cloud,staticMode?10:(now-born)/1000,modelBlend,moving,activeLink,receiver)
-    if(staticMode){drawStill(f,v,moving,receiver);return}
-    engine!.draw(f,v,moving,budget[Math.max(tier,compact?1:0)],now/1000,selectedCategory,activeLink,receiver)
+    drawOverlay(f,v,demo,cloud,staticMode?10:clock,modelBlend,moving,activeLink)
+    if(staticMode){drawStill(f,v,moving);return}
+    engine!.draw(f,v,moving,particleBudgets[Math.max(tier,compact?1:0)],clock,selectedCategory,activeLink)
     schedule()
   }
   function onPointer(event:PointerEvent){if(event.pointerType==='mouse'){targetX=event.clientX/width*2-1;targetY=1-event.clientY/height*2}}
-  const observer=new IntersectionObserver(([e])=>{active=e.isIntersecting;world.classList.toggle('outside',!active);if(active){last=0;schedule()}})
+  function onVisibilityChange(){resetFrameSample();schedule()}
+  const observer=new IntersectionObserver(([e])=>{
+    active=e.isIntersecting;world.classList.toggle('outside',!active)
+    if(active)onVisibilityChange()
+  })
   const size=new ResizeObserver(measure)
   function loss(e:Event){e.preventDefault();lost=true;schedule()}
   function restore(){lost=false;start();schedule()}
   observer.observe(track);size.observe(track)
   for(const panel of panels)size.observe(panel)
   for(const plot of productWindows)if(plot)size.observe(plot)
-  if(problemSpace)size.observe(problemSpace)
-  if(receiverSlot)size.observe(receiverSlot)
   if(evidenceSpace)size.observe(evidenceSpace)
   addEventListener('scroll',schedule,{passive:true});addEventListener('resize',measure);addEventListener('pointermove',onPointer,{passive:true})
-  prefers.addEventListener('change',schedule);document.addEventListener('visibilitychange',schedule)
+  prefers.addEventListener('change',schedule);document.addEventListener('visibilitychange',onVisibilityChange)
   canvas.addEventListener('webglcontextlost',loss);canvas.addEventListener('webglcontextrestored',restore)
   start();measure()
   return { choose(chapter:DemoChapter,option:number){
@@ -613,7 +615,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   }, dispose(){
     cancelAnimationFrame(raf);engine?.dispose();observer.disconnect();size.disconnect()
     removeEventListener('scroll',schedule);removeEventListener('resize',measure);removeEventListener('pointermove',onPointer)
-    prefers.removeEventListener('change',schedule);document.removeEventListener('visibilitychange',schedule)
+    prefers.removeEventListener('change',schedule);document.removeEventListener('visibilitychange',onVisibilityChange)
     canvas.removeEventListener('webglcontextlost',loss);canvas.removeEventListener('webglcontextrestored',restore)
   }}
 }

@@ -1,23 +1,25 @@
 import { links } from './content'
 
-export const CATEGORIES = [
-  { name: 'Ideas', short: 'IDEA', color: '#ee823d', example: 'The project brief gives a recorded discussion its starting point.' },
-  { name: 'Experiences', short: 'EXPERIENCE', color: '#4fbbc6', example: 'A project discussion adds context to the ideas in the brief.' },
-  { name: 'Discoveries', short: 'DISCOVERY', color: '#e3ded5', example: 'Auto-Memory can surface connections from past AI conversations.' },
-  { name: 'Conversations', short: 'CONVERSATION', color: '#c82e76', example: 'A later chat can bring a project question back to those sources.' },
-  { name: 'Lessons', short: 'LESSON', color: '#b25cc9', example: 'A correction can become part of a meeting routine you teach.' },
+export const SOURCES = [
+  { name: 'Notes', color: '#ee823d', group: 0, example: 'The Fieldwork brief sets out the project’s intent and research questions.' },
+  { name: 'Meeting Recordings', color: '#4fbbc6', group: 1, example: 'Speech turns the recorded project discussion into a transcript you can revisit.' },
+  { name: 'AI Chat history', color: '#c82e76', group: 3, example: 'Past AI conversations sit alongside the project notes that informed them.' },
+  { name: 'AI Coding history', color: '#b25cc9', group: 4, example: 'Optional Brainoid Code adds its coding session history to the workspace.' },
 ] as const
 
-// The ivory category represents shared context rather than another source.
-export const SOURCE_IDS = [0, 1, 3, 4] as const
+// Geometry group 2 carries shared context through the product scenes.
+export const SOURCE_IDS = SOURCES.map(source => source.group)
+export function groupColor(group: number) {
+  return (SOURCES.find(source => source.group === group) ?? SOURCES[1]).color
+}
 
 export type Stage = { label: string; signal: string; detail: string; source?: string }
 
 export const LIBRARY: readonly Stage[] = [
-  { label: 'Notes', signal: 'Project brief / In workspace', detail: 'The written brief gives Fieldwork a starting point.' },
-  { label: 'Meeting recordings', signal: 'Discussion / In workspace', detail: 'The recorded project discussion adds a second source.' },
-  { label: 'AI chat history', signal: 'Project questions / In workspace', detail: 'Later AI conversations sit alongside the work that informed them.' },
-  { label: 'AI coding history', signal: 'Coding sessions / Optional', detail: 'When you use Brainoid Code, its session history can also inform the workspace.' },
+  { label: SOURCES[0].name, signal: 'Project brief / In workspace', detail: 'The written brief gives Fieldwork a starting point.' },
+  { label: SOURCES[1].name, signal: 'Discussion / In workspace', detail: 'The recorded project discussion adds a second source.' },
+  { label: SOURCES[2].name, signal: 'Project questions / In workspace', detail: 'Later AI conversations sit alongside the work that informed them.' },
+  { label: SOURCES[3].name, signal: 'Coding sessions / Optional', detail: 'When you use Brainoid Code, its session history can also inform the workspace.' },
 ]
 
 export const TOOLS: readonly Stage[] = [
