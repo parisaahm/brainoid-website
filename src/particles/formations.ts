@@ -13,7 +13,7 @@ const clusters: readonly Cluster[] = [
   { center: [1.38,.76,-.03], anchor: [1.53,.91,.41], lobes: [
     [[.15,-.12,.03],[.77,.39,.49]], [[-.23,.12,-.13],[.56,.48,.57]], [[.33,.06,.04],[.52,.32,.43]],
   ] },
-  { center: [.04,-.04,.22], anchor: [.25,-.08,.74], lobes: [
+  { center: [.04,-.04,.22], anchor: [.16,-.04,.45], lobes: [
     [[-.09,-.12,.07],[.77,.42,.55]], [[-.12,.24,-.04],[.49,.63,.49]], [[.28,-.06,.12],[.52,.36,.44]],
   ] },
   { center: [-1.43,-.78,.08], anchor: [-1.50,-.88,.50], lobes: [
@@ -24,6 +24,20 @@ const clusters: readonly Cluster[] = [
   ] },
 ]
 export const CLUSTER_CENTERS = clusters.map(({ center }) => center)
+
+const anatomyCenters: readonly Point[] = [
+  [-1.43,.88,.03], [1.45,.89,.02], [0,-.03,.29], [-1.47,-.88,.12], [1.46,-.90,.14],
+]
+
+function anatomyStrand(x: number, y: number, t: number): Point {
+  const side = Math.sign(x), row = Math.sign(y)
+  const inv = 1-t
+  return [
+    inv**3*x*.82 + 3*inv**2*t*side*.84 + 3*inv*t*t*side*.92 + t**3*side*.16,
+    inv**3*y*.84 + 3*inv**2*t*y*.55 + 3*inv*t*t*row*.12 + t**3*row*.10,
+    .12 + t*.33,
+  ]
+}
 
 type Route = { from: number; to: number; start: Point; bend: Point; end: Point }
 const routes: readonly Route[] = [
@@ -44,6 +58,19 @@ function routePoint({start,bend,end}:Route,t:number):Point {
 }
 
 const linkStops = [.27,.52,.76]
+export const ANATOMY_LINKS = SOURCE_IDS.map(from => {
+  const [x,y] = anatomyCenters[from]
+  const at = (t:number) => anatomyStrand(x,y,.16+.69*t)
+  return {
+    from, to:2, at,
+    points: Array.from({length:25},(_,i)=>anatomyStrand(x,y,.08+.83*i/24)),
+    beadIds: linkStops.map((_,i)=>(45+i)*clusters.length+from),
+  }
+})
+export const ANATOMY_BEAD_COUNT = ANATOMY_LINKS.length*linkStops.length
+const anatomyBeadsById = new Map(ANATOMY_LINKS.flatMap((route,i)=>
+  linkStops.map((t,j)=>[route.beadIds[j],{slot:i*linkStops.length+j+1,point:route.at(t)}] as const)))
+
 export const CLUSTER_LINKS = routes.map((route,i) => ({
   ...route,
   beadIds: linkStops.map((_,n)=>(20 + 3*i + n)*clusters.length + (n === 1 ? route.to : route.from)),
@@ -173,6 +200,7 @@ export function makeCloud() {
   const poses = chapters.map(() => new Float32Array(count * 3))
   const traits = new Float32Array(count * 4)
   const librarySources = new Float32Array(count)
+  const anatomyBeads = new Float32Array(count)
   const graph = new Float32Array(count * 2)
   const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
   const anchors = poses.map(() => Array.from({ length: 5 }, () => [0, 0, 0] as Point))
@@ -198,6 +226,12 @@ export function makeCloud() {
     const classified = anchor ? clusters[color].anchor : clusterParticle(local, color, phase, radius)
     const link = linkBeads.get(i)
     const connected = link ?? classified
+    const anatomyCenter = anatomyCenters[color]
+    const clusterCenter = clusters[color].center
+    const anatomyOffset: Point = [classified[0]-clusterCenter[0], classified[1]-clusterCenter[1], classified[2]-clusterCenter[2]]
+    const anatomyBead = anatomyBeadsById.get(i)
+    const anatomy = anatomyBead?.point ?? place(anatomyOffset, anatomyCenter, color===2?[.97,.88,1.07]:[1,1,1])
+    anatomyBeads[i] = anatomyBead?.slot ?? 0
     // Shared particles fill all four tiles. Keep each tile in its own source colour.
     librarySources[i] = color===2 ? Math.floor(mark*SOURCE_IDS.length) : sourceIndex
     const library = libraryParticle(librarySources[i],radius,sweep,latitude,phase,mark)
@@ -234,7 +268,7 @@ export function makeCloud() {
       graph.set([0,vertexIndex],i*2)
     }
     const close = place(original,[0,0,0],[.97,.96,1])
-    const variants = [original, classified, connected, library, tool, memory, retained,
+    const variants = [original, anatomy, connected, library, tool, memory, retained,
       reactive, employee, practice, autonomy, owned, vision, evidence, close]
     variants.forEach((point, pose) => {
       poses[pose].set(point, i * 3)
@@ -242,5 +276,5 @@ export function makeCloud() {
     })
     traits.set([color, anchor ? 1 : link ? .981 : mark, phase, sourceIndex], i * 4)
   }
-  return { poses, traits, graph, anchors, anchorIds, librarySources }
+  return { poses, traits, graph, anchors, anchorIds, librarySources, anatomyBeads }
 }

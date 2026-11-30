@@ -6,7 +6,7 @@ The copy follows Brainoid’s official website. Fieldwork is Brainoid’s fictio
 
 | Chapter | Claims and scope | Official source |
 | --- | --- | --- |
-| 01 Living Knowledge | Brainoid IO combines notes, recordings and AI conversations with private memory in one Mac app. | [Home](https://brainoid.io/), [Product](https://brainoid.io/product), [Security](https://brainoid.io/security) |
+| 01 Living Knowledge | The supplied homepage copy describes how Brainoid IO lets AI work with the knowledge users already have. | Site brief (copy), [Product](https://brainoid.io/product), [Why it matters](https://brainoid.io/idea) |
 | 02 Anatomy | The four colours identify Notes, Meeting Recordings, AI Chat history and AI Coding history. | [Knowledge sources](https://brainoid.io/#your-knowledge) |
 | 03 Connected Knowledge | The brief and recorded discussion can inform a later Chat. Auto-Memory connects included sources, and supervised corrections can inform later work. The example labels describe relationships in the official tour. | [Fieldwork](https://brainoid.io/product#connected), [Auto-Memory](https://brainoid.io/product#memory), [Teaching](https://brainoid.io/product#teaching) |
 | 04 Library of Knowledge | Brainoid IO is one Mac workspace for notes, meeting recordings, AI chat history and AI coding history. Its target users build on accumulated personal or work knowledge. Fieldwork supplies the brief, discussion and questions used in this sequence. | [Home and the five layers](https://brainoid.io/), [Product](https://brainoid.io/product), [Fieldwork](https://brainoid.io/product#connected), [Brainoid Code](https://brainoid.io/product#code) |

@@ -43,8 +43,7 @@ export function sceneFrame(chapter: number, t: number, crossing: number, compact
     chapter, next, t, mix, timeline:chapter + t*.65 + crossing*.35,
     x: compact ? .5 : lerp(a[0], b[0], mix),
     y: lerp(a[compact ? 3 : 1], b[compact ? 3 : 1], mix),
-    lens: lerp(a[compact ? 4 : 2], b[compact ? 4 : 2], mix)
-      * (chapter === SCENE.connected ? 1+.052*ease(t)*(1-mix) : 1),
+    lens: lerp(a[compact ? 4 : 2], b[compact ? 4 : 2], mix),
     pitch: lerp(a[5], b[5], mix),
     alpha: 1-ease(crossing*2),
   }

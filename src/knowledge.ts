@@ -1,10 +1,12 @@
 import { links } from './content'
 
+export const KNOWLEDGE_CLOUD_LABEL = 'Your Knowledge Cloud'
+
 export const SOURCES = [
-  { name: 'Notes', color: '#ee823d', group: 0, example: 'The Fieldwork brief sets out the project’s intent and research questions.' },
-  { name: 'Meeting Recordings', color: '#4fbbc6', group: 1, example: 'Speech turns the recorded project discussion into a transcript you can revisit.' },
-  { name: 'AI Chat history', color: '#c82e76', group: 3, example: 'Past AI conversations sit alongside the project notes that informed them.' },
-  { name: 'AI Coding history', color: '#b25cc9', group: 4, example: 'Optional Brainoid Code adds its coding session history to the workspace.' },
+  { name: 'Notes', color: '#ee823d', group: 0 },
+  { name: 'Meeting Recordings', color: '#4fbbc6', group: 1 },
+  { name: 'AI Chat history', color: '#c82e76', group: 3 },
+  { name: 'AI Coding history', color: '#b25cc9', group: 4 },
 ] as const
 
 // Geometry group 2 carries shared context through the product scenes.

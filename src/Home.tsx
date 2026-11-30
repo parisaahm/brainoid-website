@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Arrow, ButtonLink, SceneIndex } from './components'
 import { chapters, links, SCENE } from './content'
 import {
-  AUTONOMY, SOURCES, EMPLOYEES, LIBRARY, MEMORY, PRACTICE, PROCESSING, QUESTION, REACTIVE, TOOLS,
+  AUTONOMY, SOURCES, EMPLOYEES, KNOWLEDGE_CLOUD_LABEL, LIBRARY, MEMORY, PRACTICE, PROCESSING, QUESTION, REACTIVE, TOOLS,
   tourAsset, type Stage,
 } from './knowledge'
 import { useSound } from './sound'
@@ -11,7 +11,7 @@ import type { StoryView, mountScene } from './particles/engine'
 import { cycleVertices } from './particles/research-graph'
 
 function Chapter({ index, layout = 'split', children, scene }: {
-  index: number; layout?: 'split' | 'center' | 'reverse'; children: ReactNode; scene?: ReactNode
+  index: number; layout?: 'split' | 'center' | 'reverse' | 'knowledge'; children: ReactNode; scene?: ReactNode
 }) {
   const [id] = chapters[index]
   const demo = index >= SCENE.library && index <= SCENE.ownership
@@ -20,7 +20,7 @@ function Chapter({ index, layout = 'split', children, scene }: {
     <div className="chapter-panel"><div className="chapter-copy">
       <SceneIndex index={index}/>
       {children}
-    </div>{scene}</div>
+    </div>{layout==='knowledge'?<div className="knowledge-plot-window" aria-hidden="true"/>:scene}</div>
   </section>
 }
 
@@ -30,8 +30,9 @@ function Title({ index, children }: { index: number; children: ReactNode }) {
 
 function PlotOverlay() {
   return <div className="plot-overlay" aria-hidden="true">
-    <svg><g className="cluster-links"/><g>{Array.from({ length: 24 }, (_, i) => <path key={i}/>)}</g>
-      <g>{Array.from({ length: 7 }, (_, i) => <polyline key={i}/>)}</g>
+    <svg><line className="hero-cloud-guide"/>
+      <g className="cluster-links"/><g>{Array.from({ length: 24 }, (_, i) => <path key={i}/>)}</g>
+      <g className="plot-leaders">{Array.from({ length: 7 }, (_, i) => <polyline key={i}/>)}</g>
       <g>{Array.from({ length: 7 }, (_, i) => <circle key={i} className="anchor-pin" r="2"/>)}</g>
     </svg>
     {Array.from({ length: 7 }, (_, i) => <span key={i} className="plot-note" hidden/>)}
@@ -117,7 +118,6 @@ export function Home() {
   const scene = useRef<ReturnType<typeof mountScene> | null>(null)
   const track = useRef<HTMLElement>(null), canvas = useRef<HTMLCanvasElement>(null), staticCanvas = useRef<HTMLCanvasElement>(null)
   const sound = useSound()
-  const category = view.demo?.chapter===SCENE.connected ? view.demo.option : 0
 
   useEffect(() => {
     let cancelled = false
@@ -153,31 +153,28 @@ export function Home() {
       Sound <span className="sound-divider">/</span> {sound.on?'On':sound.available?'Off':'Unavailable'}
     </button>
 
-    <Chapter index={SCENE.living} layout="center">
-      <h1 id="chapter-title-0">What if your knowledge<br className="hero-break"/> was alive?</h1>
-      <p>Brainoid IO connects notes, recordings and AI conversations in a private memory on your Mac.</p>
-      <span className="visually-hidden">Knowledge sources: {SOURCES.map(source=>source.name).join(', ')}.</span>
+    <Chapter index={SCENE.living} layout="center" scene={<>
+      <figure className="hero-figure">
+        <div className="hero-cloud-space" aria-hidden="true"/>
+        <figcaption className="hero-cloud-caption">{KNOWLEDGE_CLOUD_LABEL}</figcaption>
+      </figure>
       <a className="hero-scroll" href="#discover"><span>Scroll to discover</span><Arrow down/></a>
+    </>}>
+      <h1 id="chapter-title-0">What if your knowledge<br className="hero-break"/> was alive?</h1>
+      <p>Brainoid IO connects what you know with what you want to achieve, empowering AI to work with your knowledge, not just your prompts.</p>
     </Chapter>
 
-    <Chapter index={SCENE.anatomy}>
-      <Title index={SCENE.anatomy}>Your knowledge is more than information.</Title>
-      <p>Notes, meeting recordings and past AI sessions can share a workspace on your Mac.</p>
+    <Chapter index={SCENE.anatomy} layout="knowledge">
+      <Title index={SCENE.anatomy}>You know more than your AI does.</Title>
+      <p>Your ideas, conversations, decisions and discoveries are scattered across different tools. Brainoid IO brings them together.</p>
       <ul className="category-index" aria-label="Knowledge sources">
         {SOURCES.map(c=><li key={c.name}><span className="category-dot" style={{backgroundColor:c.color}}/>{c.name}</li>)}
       </ul>
     </Chapter>
 
-    <Chapter index={SCENE.connected}>
+    <Chapter index={SCENE.connected} layout="knowledge">
       <Title index={SCENE.connected}>Knowledge grows when you connect it.</Title>
-      <p>A brief in Notes can meet a discussion recorded in Speech. Both can inform a later AI conversation.</p>
-      <div className="category-controls" aria-label="Examples of connected knowledge">
-        {SOURCES.map((c,i)=><button type="button" key={c.name} aria-pressed={i===category}
-          onClick={()=>choose(SCENE.connected,i)}>
-          <span className="category-dot" style={{backgroundColor:c.color}}/>{c.name}
-        </button>)}
-      </div>
-      <p className="example-line" aria-live={view.demo?.manual?'polite':'off'}>{SOURCES[category].example}</p>
+      <p>Brainoid links ideas, decisions, conversations, and work history into a shared context layer for AI.</p>
     </Chapter>
 
     <ProductChapter {...controls} index={SCENE.library} title="Meet Brainoid IO."
