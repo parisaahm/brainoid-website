@@ -1,96 +1,80 @@
-export const brainPalette = ['#ee823d', '#4fbbc6', '#e3ded5', '#c82e76', '#b25cc9']
-export const sources = [
-  { name: 'Notes', color: 0, left: true },
-  { name: 'AI Chat history', color: 1, left: false },
-  { name: 'Meeting Recordings', color: 3, left: true },
-  { name: 'AI Coding history', color: 4, left: false },
+import { links } from './content'
+
+export const CATEGORIES = [
+  { name: 'Ideas', short: 'IDEA', color: '#ee823d', example: 'The project brief gives a recorded discussion its starting point.' },
+  { name: 'Experiences', short: 'EXPERIENCE', color: '#4fbbc6', example: 'A project discussion adds context to the ideas in the brief.' },
+  { name: 'Discoveries', short: 'DISCOVERY', color: '#e3ded5', example: 'Auto-Memory can surface connections from past AI conversations.' },
+  { name: 'Conversations', short: 'CONVERSATION', color: '#c82e76', example: 'A later chat can bring a project question back to those sources.' },
+  { name: 'Lessons', short: 'LESSON', color: '#b25cc9', example: 'A correction can become part of a meeting routine you teach.' },
 ] as const
 
-export const tour = {
-  notes: {
-    label: 'Notes',
-    title: 'Start with the brief.',
-    text: 'Linked notes keep the project’s intent and research questions together.',
-    alt: 'Fieldwork project brief in Brainoid Notes',
-  },
-  speech: {
-    label: 'Speech',
-    title: 'Keep the discussion.',
-    text: 'Speech turns a recorded meeting into a speaker-labelled transcript on the Mac.',
-    alt: 'Fieldwork project discussion in Brainoid Speech',
-  },
-  chat: {
-    label: 'Chat',
-    title: 'Ask with context.',
-    text: 'Chat draws on the brief and meeting notes to help prepare the next research discussion.',
-    alt: 'Fieldwork Chat referencing its project brief and meeting notes',
-  },
-  memory: {
-    label: 'Auto-Memory',
-    title: 'Trace an idea to its sources.',
-    text: 'Recall the research priority and inspect the material behind it. Review or revise what the workspace remembers.',
-    alt: 'Fieldwork research priority and its sources in Auto-Memory',
-  },
-  employee: {
-    label: 'AI Employee',
-    title: 'Teach a recurring routine.',
-    text: 'Fieldwork illustrates teaching an employee to prepare an agenda, reviewing the draft and retaining a correction.',
-    alt: 'Illustrative AI Employee learning a Fieldwork meeting routine',
-  },
+// The ivory category represents shared context rather than another source.
+export const SOURCE_IDS = [0, 1, 3, 4] as const
+
+export type Stage = { label: string; signal: string; detail: string; source?: string }
+
+export const LIBRARY: readonly Stage[] = [
+  { label: 'Notes', signal: 'Project brief / In workspace', detail: 'The written brief gives Fieldwork a starting point.' },
+  { label: 'Meeting recordings', signal: 'Discussion / In workspace', detail: 'The recorded project discussion adds a second source.' },
+  { label: 'AI chat history', signal: 'Project questions / In workspace', detail: 'Later AI conversations sit alongside the work that informed them.' },
+  { label: 'AI coding history', signal: 'Coding sessions / Optional', detail: 'When you use Brainoid Code, its session history can also inform the workspace.' },
+]
+
+export const TOOLS: readonly Stage[] = [
+  { label: 'Notes', signal: 'Project brief / Notes', detail: 'Write and link the Fieldwork brief in Markdown.', source: links.product + '#notes' },
+  { label: 'Speech', signal: 'Project discussion / Speech', detail: 'Record or import the discussion. Transcribe it locally with speaker labels.', source: links.product + '#speech' },
+  { label: 'Chat', signal: 'Project questions / Chat', detail: 'Ask follow-up questions and let the model use relevant workspace context when memory is enabled.', source: links.product + '#chat' },
+  { label: 'Brainoid Code', signal: 'Research files / Optional', detail: 'An optional agent can plan how to organise research files. The official example is a plan before any files move.', source: links.product + '#code' },
+]
+
+export const MEMORY: readonly Stage[] = [
+  { label: 'Recall', signal: 'Research priority / Sources found', detail: 'Retrieve the Fieldwork research priority and see the project brief and meeting notes behind it.' },
+  { label: 'Capture', signal: 'New detail / Captured', detail: 'Add a useful detail directly. Auto-Memory can also incorporate new material from included sources.' },
+  { label: 'Revise', signal: 'Research priority / Updated', detail: 'Review earlier versions and resolve conflicting details so the remembered priority stays useful.' },
+  { label: 'Forget', signal: 'Selected memory / Removed', detail: 'Review the effect and confirm what to forget. In this illustration, the remembered item is removed while its source stays visible.' },
+]
+
+export const PROCESSING: readonly Stage[] = [
+  { label: 'Local AI', signal: 'On this Mac', detail: 'Model processing stays on your Mac. Offline use requires setup, an installed model and an existing signed-in session.' },
+  { label: 'Zero-retention cloud', signal: 'Designated open models', detail: 'Choose an available region and price limit. If the route cannot meet those rules, the request fails.' },
+  { label: 'Proprietary cloud', signal: 'Provider terms apply', detail: 'Allowed proprietary cloud models process requests under their provider’s terms.' },
+  { label: 'Your own subscription', signal: 'Supported provider account', detail: 'Use a supported subscription or provider account. Its available models and terms apply.' },
+]
+
+export const QUESTION = 'What should we discuss in our next research meeting?'
+export const ANSWER = 'Start with recurring themes in the project notes, then agree which questions need another interview.'
+export const REACTIVE: readonly Stage[] = [
+  { label: 'Ask', signal: 'Fieldwork / Project questions', detail: '' },
+  { label: 'Retrieve', signal: 'Relevant context / Retrieved', detail: 'Project brief and meeting notes supply context for this question.' },
+  { label: 'Respond', signal: 'Response / With sources', detail: ANSWER },
+]
+
+export const EMPLOYEES: readonly Stage[] = [
+  { label: 'Email Assistant', signal: 'Draft / Human review', detail: 'Draft replies for review using the knowledge and connections you provide.' },
+  { label: '24/7 IT Monitoring', signal: 'Monitor / Always-on setup', detail: 'Watch permitted systems. Continuous monitoring requires an always-on deployment.' },
+  { label: 'Customer Service', signal: 'Follow procedure / Escalate', detail: 'Apply taught procedures and escalate cases that need a person.' },
+  { label: 'Co-Scientist', signal: 'Explore / Human validation', detail: 'Help explore ideas or plan work. People review and validate the results.' },
+]
+
+export const PRACTICE: readonly Stage[] = [
+  { label: 'Teach', signal: 'Routine / Taught', detail: 'Before each research meeting, use the project brief and recent notes to draft an agenda for review.' },
+  { label: 'Supervise', signal: 'First agenda / Review', detail: 'The employee drafts from the project context. You review its first attempt.' },
+  { label: 'Correct and practise', signal: 'Feedback / Keep unresolved questions first', detail: 'Correct the order so unresolved questions come first. Retain the instruction and practise again.' },
+  { label: 'Delegate progressively', signal: 'Next agenda / Correction applied', detail: 'The next draft starts with unresolved questions. Delegate further as the routine proves reliable.' },
+]
+
+export const AUTONOMY: readonly Stage[] = [
+  { label: 'Offload the routine', signal: '01 / Routine work', detail: 'Timenix reports delegating paperwork, deadline tracking and calendar updates with checks.' },
+  { label: 'Teach your way of working', signal: '02 / Taught workflow', detail: 'The team taught procedures, gave examples and corrected attempts in documentation, design and UX testing.' },
+  { label: 'Extend what you can achieve', signal: '03 / Explore, test, improve', detail: 'The team used accumulated research to explore product decisions and reviewed and tested the ideas.' },
+]
+
+export const TOUR_ASSETS = {
+  notes: 'Illustrative Notes view showing the Fieldwork project brief alongside related project notes',
+  speech: 'Illustrative Speech view showing a speaker-labelled transcript of a Fieldwork discussion',
+  chat: 'Illustrative Fieldwork chat with a research meeting question, a sample response and two sources',
+  code: 'Illustrative Brainoid Code session planning how to organise research files',
+  memory: 'Illustrative Auto-Memory view showing a Fieldwork research priority with its sources and four controls',
+  employee: 'Illustrative AI Employee chat showing the meeting routine and a correction to the agenda order',
 } as const
-export type TourKey = keyof typeof tour
-export const tourAsset = (key: TourKey) => '/product-tour/' + key + '.webp'
-
-export const routes = [
-  {
-    label: 'Local AI',
-    place: 'On your Mac',
-    detail:
-      'An installed local model processes the request on the Mac. Offline use requires the initial setup and an existing signed-in session.',
-  },
-  {
-    label: 'Zero-retention cloud',
-    place: 'Designated cloud',
-    detail:
-      'Only designated open-model routes offer zero retention. Select an available region and price limit. A request that cannot meet those rules fails.',
-  },
-  {
-    label: 'Proprietary cloud',
-    place: 'Model provider',
-    detail:
-      'An allowed proprietary model receives the request and included context. Its provider’s terms apply.',
-  },
-  {
-    label: 'Your subscription',
-    place: 'Connected provider',
-    detail:
-      'Use a supported subscription or provider account within the workspace policy. Available models and terms depend on the provider.',
-  },
-] as const
-export const licence = {
-  personal: 'Free',
-  organisation: '£195',
-  unit: 'per person / year',
-  detail:
-    'The licence covers the software. Local processing is free. Optional cloud AI is billed separately.',
-}
-export const levels = [
-  {
-    label: 'Offload routine work',
-    title: 'Give routine work a home.',
-    detail:
-      'Timenix reports delegating paperwork, deadline tracking and calendar updates with appropriate checks.',
-  },
-  {
-    label: 'Teach a workflow',
-    title: 'Show it how you work.',
-    detail:
-      'The team supplies examples and corrects attempts so that documentation and UX testing follow its procedures.',
-  },
-  {
-    label: 'Explore and improve',
-    title: 'Build on what the team learns.',
-    detail:
-      'Timenix uses accumulated research to explore product decisions. Its team reviews and tests the ideas.',
-  },
-] as const
+export const tourAsset = (key: keyof typeof TOUR_ASSETS) => 'https://brainoid.io/images/product-tour/' + key + '.webp'

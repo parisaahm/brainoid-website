@@ -1,447 +1,97 @@
-import type { ReactNode } from 'react'
-import { ButtonLink, TextLink } from './components'
+import { Arrow, ButtonLink } from './components'
 import { links } from './content'
-import { licence } from './knowledge'
-import {
-  InvestorScene,
-  LicenceStack,
-  ModelRoutes,
-  OrganisationScene,
-  ProductLayers,
-  ProofScene,
-} from './Visuals'
+import { TOUR_ASSETS, tourAsset } from './knowledge'
+import type { ReactNode } from 'react'
 
 type Entry = { id: string; title: string; body: ReactNode }
-type Page = {
-  label: string
-  title: string
-  deck: string
-  action: readonly [string, string]
-  art: ReactNode
-  entries: Entry[]
+type Page = { label: string; title: ReactNode; deck: string; entries: Entry[]; cta?: ReactNode }
+
+function Source({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="text-link" href={href}>{children}<Arrow/></a>
+}
+
+function TourView({ name }: { name: keyof typeof TOUR_ASSETS }) {
+  return <figure className="tour-view">
+    <a href={tourAsset(name)}><img src={tourAsset(name)} alt={TOUR_ASSETS[name]} loading="lazy" decoding="async"/></a>
+    <figcaption>Fieldwork · Official illustrative app view</figcaption>
+  </figure>
 }
 const pages: Record<string, Page> = {
   '/product/': {
-    label: 'Product',
-    title: 'One workspace. Five layers.',
-    deck: 'Keep your sources on your Mac, let Auto-Memory curate them and choose how they are put to work.',
-    action: [links.alpha, 'Request alpha access'],
-    art: <ProductLayers />,
+    label: 'Product / Limited alpha',
+    title: <>A memory <em>that stays with you.</em></>,
+    deck: 'Brainoid IO connects notes, recordings, AI conversations and coding sessions in a workspace on your Mac. Auto-Memory curates the context you can reuse.',
     entries: [
-      {
-        id: 'library',
-        title: 'A library built from your work',
-        body: (
-          <>
-            <p>
-              Write linked Markdown notes, record or import meetings with Speech, and keep past AI
-              conversations beside them. Optional Brainoid Code adds coding session history. You choose the
-              sources to include.
-            </p>
-            <TextLink href={links.product + '#connected'}>See how the tools connect</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'memory',
-        title: 'Memory you can inspect',
-        body: (
-          <>
-            <p>
-              Recall a topic and see its sources. Capture new information, revise what the workspace remembers
-              or review what to forget. The underlying notes remain distinct from derived memory.
-            </p>
-            <TextLink href={links.product + '#memory'}>Explore Auto-Memory</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'processing',
-        title: 'Choose where processing happens',
-        body: (
-          <>
-            <p>
-              Choose local or permitted cloud models within each workspace’s rules. Switching models leaves
-              your files and memory in place.
-            </p>
-            <TextLink href="/security/">Explore processing routes</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'reactive',
-        title: 'Use your context in Chat',
-        body: (
-          <>
-            <p>
-              With memory enabled, Chat can retrieve relevant material. In the illustrative Fieldwork project,
-              its brief and meeting notes inform a question about the next research meeting.
-            </p>
-            <TextLink href={links.product + '#chat'}>See the official Chat example</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'agents',
-        title: 'Teach an AI Employee',
-        body: (
-          <>
-            <p>
-              Give a configured employee a routine, review its attempts and retain corrections. It works in an
-              isolated virtual computer with the active workspace and permitted tools. Capabilities depend on
-              setup and a supporting build.
-            </p>
-            <TextLink href={links.product + '#teaching'}>See the teaching example</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'access',
-        title: 'What is available in the alpha?',
-        body: (
-          <>
-            <p>
-              Brainoid IO 0.0.1 is a limited alpha for Apple silicon Macs running macOS 26 or later. Team and
-              Automation Studio are planned additions. Places are limited and approved testers receive a
-              personal download link.
-            </p>
-            <TextLink href={links.alpha}>Request access</TextLink>
-          </>
-        ),
-      },
+      { id: 'library', title: 'Library of Knowledge', body: <><p>Link Markdown notes, transcribe recordings locally, and keep AI chats alongside your work. Optional Brainoid Code adds its session history. Include the sources you want Auto-Memory to draw on.</p><TourView name="notes"/><Source href={links.product + '#connected'}>Explore the workspace tools</Source></> },
+      { id: 'memory', title: 'Knowledge Curator and Librarian', body: <><p>Auto-Memory connects material from included sources. Recall a topic and inspect its sources, capture information, revise what the workspace remembers or review what to forget. Your original notes remain distinct from your memory, which you can export.</p><TourView name="memory"/><Source href={links.product + '#memory'}>Explore Auto-Memory</Source></> },
+      { id: 'processing', title: 'Your Choice of Model', body: <><p>Choose local AI, designated zero-retention routes, proprietary cloud models or a supported subscription within your workspace rules. Cloud models process the request and included context off the device. Retention depends on the route. Model changes leave the workspace memory in place.</p><Source href={links.security}>Read the processing policy</Source></> },
+      { id: 'reactive', title: 'Reactive AI', body: <><p>Ask about a project in Chat with memory enabled. Fieldwork illustrates how a project brief and meeting notes inform a response. Optional Brainoid Code can work with repositories and coding agents.</p><TourView name="chat"/><Source href={links.product + '#chat'}>Read the official Chat guide</Source></> },
+      { id: 'agents', title: 'Autonomous AI', body: <><p>With a supporting build and setup, an AI Employee works in an isolated virtual computer with the active workspace knowledge and the tools and destinations you allow. Teach a routine, review drafts and retain corrections for later attempts. Scheduled work needs a running employee.</p><TourView name="employee"/><Source href={links.product + '#teaching'}>Read the teaching guide</Source></> },
+      { id: 'access', title: 'Try the limited alpha', body: <><p>Brainoid lists alpha 0.0.1 for Apple silicon Macs running macOS 26 or later. Personal use is free. Optional cloud processing costs extra. Capability depends on the build and setup. Brainoid lists Team and Automation Studio as planned additions.</p><div className="cta-row"><ButtonLink href={links.alpha}>Request alpha access</ButtonLink><ButtonLink href={links.pricing} secondary>See pricing</ButtonLink></div><Source href={links.product + '#start'}>Read the getting-started guide</Source></> },
     ],
   },
-  '/proof/': {
-    label: 'Proof',
-    title: 'What has Brainoid helped build?',
-    deck: 'Two accounts of experimental Brainoid technology, with a solver you can run and a team describing its own experience.',
-    action: [links.demo, 'Try the live solver'],
-    art: <ProofScene />,
+  '/research/': {
+    label: 'Research / Evidence',
+    title: <>From research <em>to reality.</em></>,
+    deck: 'Brainoid has reported early experiments in scientific discovery and a deployment at Timenix. The live solver lets you inspect a concrete result for yourself.',
     entries: [
-      {
-        id: 'solver',
-        title: 'A co-scientist for graph search',
-        body: (
-          <>
-            <p>
-              A Hamiltonian cycle visits each vertex once before returning to the start. Brainoid reports that
-              an experimental AI Employee contributed to planning, design and implementation alongside its
-              mathematicians and developers.
-            </p>
-            <div className="statline">
-              <span>
-                <strong>1,002</strong>vertices in one difficult graph
-              </span>
-              <span>
-                <strong>177,706</strong>reported solver steps on that graph
-              </span>
-            </div>
-            <p>
-              The diagram illustrates an eight-vertex cycle. The separate live demo lets you test actual
-              graphs. The team’s wider benchmark results remain unpublished.
-            </p>
-            <TextLink href={links.proof + '#science'}>Read Brainoid’s research account</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'timenix',
-        title: 'A startup using four AI Employees',
-        body: (
-          <>
-            <p>
-              Timenix builds a digital protection agent for attention. Its team reports using experimental
-              Brainoid builds for product and company operations, including documentation, design and UX
-              testing.
-            </p>
-            <div className="statline">
-              <span>
-                <strong>10–20×</strong>overall productivity gain, estimated by Timenix
-              </span>
-            </div>
-            <p>
-              This is the team’s internal estimate. Its deployment uses experimental builds, distinct from the
-              distributed Brainoid IO alpha.
-            </p>
-            <TextLink href={links.proof + '#companies'}>Read the Timenix account</TextLink>
-          </>
-        ),
-      },
+      { id: 'solver', title: 'A co-scientist for graph search', body: <><p className="eyebrow evidence-tag">Experimental research · Public demo</p><p>Brainoid reports that an experimental AI Employee contributed to the planning, design and implementation of a Hamiltonian cycle solver alongside mathematicians and developers. A Hamiltonian cycle visits every vertex once before returning to its starting point.</p><div className="statline"><span><strong>1,002</strong> vertices in the reported example</span><span><strong>177,706</strong> solver steps reported for that graph</span></div><p>These are figures from Brainoid’s proof page for a single difficult instance. Its wider benchmark results are unpublished.</p><Source href={links.demo}>Open the public solver demo</Source><Source href={links.proof + '#science'}>Read the research account</Source></> },
+      { id: 'timenix', title: 'Timenix puts accumulated knowledge to work', body: <><p className="eyebrow evidence-tag">Reported deployment · Experimental builds</p><p>Timenix builds tools to protect attention from digital distractions. Brainoid reports that the team uses experimental AI Employees for documentation, competitor analysis, UX testing and company operations.</p><p className="evidence-note"><strong>Internal estimate.</strong> Timenix estimates a 10–20× overall productivity gain. The figure describes the team’s own experience.</p><Source href={links.proof + '#companies'}>Read Brainoid’s Timenix case study</Source></> },
+      { id: 'scope', title: 'What the evidence covers', body: <><p>The solver is a public demonstration. Timenix used experimental Brainoid deployments. The separately distributed Brainoid IO alpha has its own availability, setup and product boundaries.</p><Source href="/product/">Explore the current alpha</Source></> },
     ],
   },
-  '/idea/': {
-    label: 'Why it matters',
-    title: 'Change the model. Keep your knowledge.',
-    deck: 'A model can change. The notes, sources and methods you develop can remain an asset under your control.',
-    action: ['/product/', 'Explore the product'],
-    art: <ModelRoutes ownership />,
+  '/founder/': {
+    label: 'Company vision / Research',
+    title: <>A different way to think about <em>intelligence.</em></>,
+    deck: 'Brainoid’s vision is that the context you create and the processes you learn should become a capability you can own and build on.',
     entries: [
-      {
-        id: 'ownership',
-        title: 'Keep the context behind decisions',
-        body: (
-          <>
-            <p>
-              When work is spread across services, continuity depends on their memory, export options and
-              terms. A local workspace keeps sources and accumulated memory available as tools change.
-            </p>
-            <TextLink href={links.idea}>Read Brainoid’s ownership approach</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'practice',
-        title: 'Develop a way of working',
-        body: (
-          <>
-            <p>
-              Build on past decisions, teach a procedure and review attempts. Corrections can become part of a
-              workflow that you maintain over time.
-            </p>
-            <TextLink href={links.product + '#teaching'}>Explore the teaching example</TextLink>
-          </>
-        ),
-      },
+      { id: 'ownership', title: 'Own the context you build', body: <><p>Models and services change. Brainoid brings your files and accumulated memory into a workspace you control, so you can reuse them with permitted models as your work evolves.</p><Source href={links.idea}>Read Brainoid’s ownership philosophy</Source></> },
+      { id: 'science', title: 'Put existing expertise to work', body: <><p>In Brainoid’s Hamiltonian cycle experiment, an AI Employee started from the documentation and knowledge of mathematicians and developers. The team reports using iterative trials and corrections to refine the solver.</p><Source href={links.proof + '#science'}>Read the experimental account</Source></> },
+      { id: 'brainoid', title: 'Build knowledge through practice', body: <><p>Use accumulated sources to answer questions. Teach an AI Employee a procedure and refine it through supervised attempts.</p><Source href={links.product + '#teaching'}>See how the product supports teaching a routine</Source></> },
     ],
+    cta: <ButtonLink href="/contact/">Contact Brainoid</ButtonLink>,
   },
   '/investors/': {
-    label: 'Investor overview',
-    title: 'The asset is the knowledge.',
-    deck: 'Brainoid brings the context people accumulate into a private workspace. Explore the product, the experimental evidence and how the software is licensed.',
-    action: ['/proof/', 'Examine the evidence'],
-    art: <InvestorScene />,
+    label: 'Investors / Company brief',
+    title: <>Intelligence <em>you can own.</em></>,
+    deck: 'Brainoid starts with knowledge workers whose effectiveness depends on accumulated context. Its thesis is that this context should remain useful across tools, models and workflows.',
     entries: [
-      {
-        id: 'technology',
-        title: 'The product thesis',
-        body: (
-          <>
-            <p>
-              Founders, scientists and consultants work from knowledge built over time. Brainoid brings
-              documents, recordings and AI interactions into one library. Auto-Memory retrieves relevant
-              context for the user and configured AI Employees.
-            </p>
-            <TextLink href="/product/">Explore Brainoid IO</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'evidence',
-        title: 'Two ways to examine the technology',
-        body: (
-          <>
-            <p>
-              The scientific case includes a public graph solver. The operational case describes Timenix’s use
-              of experimental AI Employees across product and company work. The published accounts distinguish
-              measured solver steps from the startup’s own productivity estimates.
-            </p>
-            <TextLink href="/proof/">Review both cases</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'business',
-        title: 'How the software is licensed',
-        body: (
-          <>
-            <p>
-              Individual use is free. Teams and organisations license the software at £195 per person per
-              year. Premier offers expert help adopting AI workflows. Cloud AI processing is separate.
-            </p>
-            <TextLink href="/pricing/">Review pricing</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'development',
-        title: 'Current product stage',
-        body: (
-          <>
-            <p>
-              The distributed product is a limited Mac alpha. Some employee capabilities require configuration
-              and a supporting build. Team and Automation Studio are listed as planned additions.
-            </p>
-            <TextLink href={links.product}>Check official product availability</TextLink>
-          </>
-        ),
-      },
+      { id: 'technology', title: 'Technology and differentiation', body: <><p>A local knowledge library and Auto-Memory maintain workspace context outside the selected model. Processing rules are set per workspace. Configured AI Employees can use retrieved context inside their own isolated environment.</p><Source href="/product/">See the architecture and product boundaries</Source></> },
+      { id: 'market', title: 'Individual and organisational use', body: <><p>Brainoid offers free personal use to individuals, including students and people working for themselves. Organisations can license the app for teams and get help adopting AI workflows.</p><Source href={links.enterprise}>Explore Brainoid for organisations</Source></> },
+      { id: 'business', title: 'Commercial model', body: <><p>Brainoid lists a free personal licence, an organisation licence at £195 per person per year, and a Premier offering for expert help with automation and AI Employee setup. Optional cloud AI processing is separate.</p><Source href={links.pricing}>Check current pricing</Source></> },
+      { id: 'development', title: 'Product development and research', body: <><p>The public release is listed as a limited Mac alpha. A public solver demo and the company-reported Timenix deployment illustrate the research direction. Brainoid lists Team and Automation Studio as planned additions.</p><Source href="/research/">Review the evidence and its scope</Source></> },
+      { id: 'team', title: 'Company vision', body: <><p>Brainoid aims to let people and teams own accumulated knowledge and use it to develop their own workflows.</p><Source href="/founder/">Explore the thinking behind Brainoid</Source></> },
     ],
+    cta: <ButtonLink href="/contact/">Contact Brainoid</ButtonLink>,
   },
-  '/security/': {
-    label: 'Security',
-    title: 'Your workspace sets the rules.',
-    deck: 'Choose which models may receive context from each workspace. Explore the destination and terms of each processing route.',
-    action: [links.security, 'Read the security guide'],
-    art: <ModelRoutes />,
+  '/contact/': {
+    label: 'Contact / Brainoid',
+    title: <>Let’s talk about <em>what comes next.</em></>,
+    deck: 'Connect with Brainoid about investment, a research collaboration or bringing persistent memory to your own work.',
     entries: [
-      {
-        id: 'workspace',
-        title: 'A boundary around each workspace',
-        body: (
-          <p>
-            Notes, recordings and chats live in workspaces on your computer. Knowledge is kept separate
-            between workspaces. Only the active workspace’s AI Employee runs at a time.
-          </p>
-        ),
-      },
-      {
-        id: 'processing',
-        title: 'What leaves the Mac?',
-        body: (
-          <p>
-            Local model processing stays on the device. An allowed cloud route receives the request and
-            included context. Zero retention is specific to designated open-model routes. Proprietary models
-            and connected accounts follow their providers’ terms.
-          </p>
-        ),
-      },
-      {
-        id: 'agent',
-        title: 'An isolated employee environment',
-        body: (
-          <>
-            <p>
-              A configured AI Employee works in its own virtual computer. Tools and destinations must be
-              allowed. Scheduled work requires a running employee, and continuous monitoring requires an
-              always-on deployment.
-            </p>
-            <TextLink href={links.security}>Inspect access and processing rules</TextLink>
-          </>
-        ),
-      },
-    ],
-  },
-  '/pricing/': {
-    label: 'Pricing',
-    title: 'Start personally. License your team.',
-    deck: licence.detail,
-    action: ['/enterprise/', 'For organisations'],
-    art: <LicenceStack />,
-    entries: [
-      {
-        id: 'licences',
-        title: 'Compare the options',
-        body: (
-          <table className="plans">
-            <caption className="visually-hidden">Brainoid software licences and support</caption>
-            <thead>
-              <tr>
-                <th>Option</th>
-                <th>Price</th>
-                <th>Who it serves</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th>Personal</th>
-                <td>Free</td>
-                <td>Individuals, including students, freelancers and sole traders working individually.</td>
-              </tr>
-              <tr>
-                <th>Organisation</th>
-                <td>£195 per person per year</td>
-                <td>Teams of two or more, and companies or other legal entities of any size.</td>
-              </tr>
-              <tr>
-                <th>Premier</th>
-                <td>Contact Brainoid</td>
-                <td>Expert support to develop automations and AI Employees with you.</td>
-              </tr>
-            </tbody>
-          </table>
-        ),
-      },
-      {
-        id: 'terms',
-        title: 'Licence and processing costs',
-        body: (
-          <>
-            <p>
-              The organisation licence includes written licensing, invoicing and basic support. Check current
-              workspace allowances and offer terms on the official pricing page.
-            </p>
-            <TextLink href={links.pricing}>See official pricing and terms</TextLink>
-          </>
-        ),
-      },
-    ],
-  },
-  '/enterprise/': {
-    label: 'For organisations',
-    title: 'An AI that knows your team’s work.',
-    deck: 'Give each workspace its own knowledge, processing rules and configured AI Employee. Brainoid offers organisation licensing and expert implementation support.',
-    action: [links.enterprise, 'Talk to Brainoid'],
-    art: <OrganisationScene />,
-    entries: [
-      {
-        id: 'licensing',
-        title: 'Get a licence quote',
-        body: (
-          <>
-            <p>
-              Send Brainoid your organisation’s name, the number of people who will use the software and when
-              you would like to start. The published organisation licence is £195 per person per year.
-            </p>
-            <TextLink href={links.email}>contact@brainoid.co.uk</TextLink>
-          </>
-        ),
-      },
-      {
-        id: 'premier',
-        title: 'Work with Premier support',
-        body: (
-          <>
-            <p>
-              Brainoid’s experts help design automations, create and deploy AI Employees, and provide
-              one-to-one consultation. Describe the work you would like AI to take on.
-            </p>
-            <TextLink href={links.enterprise}>Explore organisational support</TextLink>
-          </>
-        ),
-      },
+      { id: 'founder', title: 'Email Brainoid', body: <><p>Use Brainoid’s published company address.</p><ButtonLink href={links.email}>contact@brainoid.co.uk</ButtonLink><Source href={links.enterprise}>Organisational enquiries</Source></> },
+      { id: 'early-access', title: 'Get early access', body: <><p>Apply through Brainoid’s official alpha programme for Apple silicon Macs.</p><ButtonLink href={links.alpha} secondary>Request alpha access</ButtonLink></> },
     ],
   },
 }
+
 export function Details({ path }: { path: string }) {
   const page = pages[path]
-  if (!page)
-    return (
-      <main className="detail" id="main">
-        <h1>Page unavailable</h1>
-        <ButtonLink href="/">Return home</ButtonLink>
-      </main>
-    )
-  return (
-    <main className="detail" id="main">
-      <section className="detail-hero">
-        <div className="section-copy">
-          <p className="kicker">
-            <i />
-            {page.label}
-          </p>
-          <h1>{page.title}</h1>
-          <p>{page.deck}</p>
-          <ButtonLink href={page.action[0]}>{page.action[1]}</ButtonLink>
-        </div>
-        {page.art}
-      </section>
-      <div className="detail-grid">
-        <nav className="detail-index" aria-label="On this page">
-          {page.entries.map((e) => (
-            <a key={e.id} href={'#' + e.id}>
-              {e.title}
-            </a>
-          ))}
-        </nav>
-        <div>
-          {page.entries.map((e) => (
-            <section className="detail-entry" id={e.id} key={e.id}>
-              <h2>{e.title}</h2>
-              {e.body}
-            </section>
-          ))}
-        </div>
+  if (!page) return <main id="main" className="detail"><h1>Page unavailable</h1><ButtonLink href="/">Return to Brainoid</ButtonLink></main>
+  return <main id="main" className="detail">
+    <div className="detail-hero">
+      <p className="eyebrow"><span className="index-light"/>{page.label}</p>
+      <h1>{page.title}</h1><p className="detail-deck">{page.deck}</p>
+      {page.cta}
+    </div>
+    <div className="detail-grid">
+      <nav aria-label="On this page" className="detail-index">
+        {page.entries.map(({ id, title }, i) => <a key={id} href={'#' + id}><span>{String(i + 1).padStart(2, '0')}</span>{title}</a>)}
+      </nav>
+      <div>
+        {page.entries.map(({ id, title, body }) => <section id={id} key={id} className="detail-entry"><h2>{title}</h2>{body}</section>)}
+        <a className="text-link return-link" href="/">Return to the experience <Arrow/></a>
       </div>
-    </main>
-  )
+    </div>
+  </main>
 }

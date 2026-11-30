@@ -1,19 +1,10 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 
-const paths = [
-  '',
-  'product',
-  'proof',
-  'idea',
-  'investors',
-  'security',
-  'pricing',
-  'enterprise',
-  'research',
-  'founder',
-  'contact',
-]
 export default defineConfig({
-  build: { rollupOptions: { input: paths.map((path) => resolve(path, 'index.html')) } },
+  build: {
+    rollupOptions: {
+      input: ['index.html', 'product/index.html', 'research/index.html', 'founder/index.html', 'investors/index.html', 'contact/index.html'].map((file) => resolve(file)),
+    },
+  },
 })
