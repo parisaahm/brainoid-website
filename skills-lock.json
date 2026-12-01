@@ -1,6 +1,27 @@
 {
   "version": 2,
   "skills": {
+    "build-awwwards-quality-sites": {
+      "source": "MengTo/Skills",
+      "commit": "ed2b99cf64df306e24bd718c5e213450cc41a586",
+      "sourceType": "github",
+      "skillPath": "agent-skills/web-design/build-awwwards-quality-sites/SKILL.md",
+      "computedHash": "8a661b539323c08d28ece1b242de7285403469bfc0a09028f783cfc9338dcae6"
+    },
+    "build-threejs-scroll-worlds": {
+      "source": "MengTo/Skills",
+      "commit": "ed2b99cf64df306e24bd718c5e213450cc41a586",
+      "sourceType": "github",
+      "skillPath": "agent-skills/web-design/build-threejs-scroll-worlds/SKILL.md",
+      "computedHash": "56f963865ec0bc5123a75d0d98c3d8cd5da8731897dd3973d2952cc4b941d5a5"
+    },
+    "copywriting": {
+      "source": "coreyhaines31/marketingskills",
+      "commit": "2bf95edb4ebd37198ab7fd18b99ba95c2145ec64",
+      "sourceType": "github",
+      "skillPath": "skills/copywriting/SKILL.md",
+      "computedHash": "6b86be15d7e8397c27d339fbcbf72718854f96f096ca617889e45b5b8174c393"
+    },
     "higgsfield-brandkit": {
       "source": "higgsfield-ai/skills",
       "commit": "27000402070db19d958789d05b3b52b6f4718d7c",
@@ -63,6 +84,41 @@
       "sourceType": "github",
       "skillPath": "higgsfield-youtube-thumbnail/SKILL.md",
       "computedHash": "e95fdabc5eb58b61ef75cc844ccde91e0162082a907d5164d260ba201cab2b71"
+    },
+    "pitch-deck-advisor": {
+      "source": "amaklakov-droid/pitch-deck-skill",
+      "commit": "411ae32f0b0dd5eb95e9156f9dd67a4cc5e873b6",
+      "sourceType": "github",
+      "skillPath": "pitch-deck-advisor/SKILL.md",
+      "computedHash": "fa83fbe62903e532de96131022509332f477cc72e91dc2682fe597d76c250525"
+    },
+    "presentation-creator": {
+      "source": "mblode/agent-skills",
+      "commit": "cd9c7b63b8f65ee7e5bd288bdf643a2f0f1d59ec",
+      "sourceType": "github",
+      "skillPath": "skills/presentation-creator/SKILL.md",
+      "computedHash": "bf7b93e6cec36c31a2341a8e22e5dd825f4eb650d33af33d07f94df1b5c50bf2"
+    },
+    "scroll-world-storytelling": {
+      "source": "MengTo/Skills",
+      "commit": "ed2b99cf64df306e24bd718c5e213450cc41a586",
+      "sourceType": "github",
+      "skillPath": "agent-skills/web-design/scroll-world-storytelling/SKILL.md",
+      "computedHash": "6587379aa49ae8972bba02f10e3091b191c953f22ff77c6ff792e06aa0aac8dd"
+    },
+    "threejs-particles": {
+      "source": "cesartevisual/threejs-skills",
+      "commit": "84f9bcb4bea1f7a28d57fe7f0af78f7f9c3dc467",
+      "sourceType": "github",
+      "skillPath": "skills/threejs-particles/SKILL.md",
+      "computedHash": "011f4cc15a5ea7e04a1a998659cad52ddfe90795e10318ed7f5c9e4deffa3ec7"
+    },
+    "threejs-shaders": {
+      "source": "cesartevisual/threejs-skills",
+      "commit": "84f9bcb4bea1f7a28d57fe7f0af78f7f9c3dc467",
+      "sourceType": "github",
+      "skillPath": "skills/threejs-shaders/SKILL.md",
+      "computedHash": "0fbfc72b4ac3e5f23da14a375e1e3feec4825749bc914ea26c110ef5ea626b1a"
     }
   }
 }
