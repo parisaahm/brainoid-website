@@ -2,8 +2,8 @@ import { SCENE } from '../content'
 import { SOURCES, SOURCE_IDS, groupColor, TOOLS } from '../knowledge'
 import { clamp, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
 import {
-  ANATOMY_BEAD_COUNT, ANATOMY_LINKS, ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CLUSTER_LINKS, COUNT,
-  CURATED, DEVICE_MODEL, EMPLOYEE, LIBRARY_FRAME, MEMORY_ITEM, MODELS, SOURCE_STACK,
+  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
+  KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, LIBRARY_FRAME, MEMORY_ITEM, MODELS, SOURCE_STACK,
   WORKFLOW, libraryTilePoint, makeCloud, type Point,
 } from './formations'
 import { fragmentShader, vertexShader } from './shaders'
@@ -47,11 +47,11 @@ function project([x,y,z]:Point,v:View) {
   return [v.cx+x1*v.scale*k,v.cy-(d*y-e*z1)*v.scale*k] as const
 }
 
-function sampleLinkBeads(route:{at:(t:number)=>Point;beadIds:readonly number[]},samples:Float32Array,clock:number,offset=0,forward=true){
+function sampleLinkBeads(route:(typeof KNOWLEDGE_LINKS)[number],samples:Float32Array,clock:number,offset:number){
   route.beadIds.forEach((_,i)=>{
     const phase=(clock*.49+i/route.beadIds.length)%1
     const slot=offset+i*4
-    samples.set(route.at(forward?phase:1-phase),slot)
+    samples.set(route.at(phase),slot)
     samples[slot+3]=ease(phase/.13)*ease((1-phase)/.13)
   })
 }
@@ -72,7 +72,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   gl.useProgram(program)
   const vao=gl.createVertexArray()
   gl.bindVertexArray(vao)
-  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.anatomyBeads].map(array=>{
+  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.knowledgeBeads].map(array=>{
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
     gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);return buffer
   })
@@ -84,27 +84,24 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   attr('aTraits',cloud.poses.length,4)
   attr('aGraph',cloud.poses.length+1,2)
   attr('aLibrarySource',cloud.poses.length+2,1)
-  attr('aAnatomyBead',cloud.poses.length+3,1)
+  attr('aKnowledgeBead',cloud.poses.length+3,1)
   const uniform=(name:string)=>gl.getUniformLocation(program,'u'+name)
   const size=uniform('Size'),center=uniform('Center'),rotation=uniform('Rotation'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
   const blend=uniform('Blend'),time=uniform('Time')
   const flowTargets=uniform('Streams[0]'),flowSources=uniform('Origins[0]'),flowLines=uniform('Lines[0]')
   const targets=new Float32Array(20),sources=new Float32Array(20),formats=new Float32Array(5)
-  const linkIds=uniform('LinkIds'),linkBeads=uniform('LinkBeads[0]')
   const graph=uniform('Graph')
   const library=uniform('LibraryWeight')
-  const anatomy=uniform('AnatomyWeight')
-  const anatomyBeads=uniform('AnatomyBeads[0]')
+  const knowledgeBeads=uniform('KnowledgeBeads[0]')
   const anchors=uniform('AnchorEmphasis')
-  const linkSamples=new Float32Array(12)
-  const anatomySamples=new Float32Array(ANATOMY_BEAD_COUNT*4)
+  const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
   gl.uniform3fv(uniform('Colors[0]'),palette)
   gl.uniform3fv(uniform('ClusterCenters[0]'),CLUSTER_CENTERS.flat())
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL)
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
   let prev=-1
   return {
-    draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number,activeLink:number){
+    draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number){
       const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
       if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py;gl.viewport(0,0,px,py)}
       if(prev!==f.chapter){attr('aFrom',f.chapter,3);attr('aTo',f.next,3);prev=f.chapter}
@@ -114,20 +111,13 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
       gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
       gl.uniform2f(graph,v.graphWeight,v.graphProgress)
       gl.uniform1f(library,poseWeight(f,SCENE.library))
-      const anatomyWeight=poseWeight(f,SCENE.anatomy)
-      gl.uniform1f(anatomy,anatomyWeight)
-      if(anatomyWeight>0){
-        ANATOMY_LINKS.forEach((route,i)=>sampleLinkBeads(route,anatomySamples,clock+i*.31,i*route.beadIds.length*4))
-        gl.uniform4fv(anatomyBeads,anatomySamples)
+      const clusterWeight=knowledgeWeight(f)
+      if(clusterWeight>0){
+        KNOWLEDGE_LINKS.forEach((route,i)=>sampleLinkBeads(route,knowledgeSamples,clock+i*.31,i*route.beadIds.length*4))
+        gl.uniform4fv(knowledgeBeads,knowledgeSamples)
       }
       gl.uniform2f(anchors,...anchorEmphasis(f))
-      gl.uniform2f(category,knowledgeWeight(f),selectedCategory)
-      const route=CLUSTER_LINKS[activeLink]
-      if(route){
-        sampleLinkBeads(route,linkSamples,clock,0,route.from===selectedCategory)
-        gl.uniform3i(linkIds,route.beadIds[0],route.beadIds[1],route.beadIds[2])
-        gl.uniform4fv(linkBeads,linkSamples)
-      }else gl.uniform3i(linkIds,-1,-1,-1)
+      gl.uniform2f(category,clusterWeight,selectedCategory)
       gl.uniform1f(blend,f.mix);gl.uniform1f(time,clock)
       targets.fill(0);sources.fill(0);formats.fill(0)
       for(const flow of flows){
@@ -153,7 +143,7 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
     const a=cloud.poses[f.chapter],b=cloud.poses[f.next]
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
     const tileWeight=poseWeight(f,SCENE.library)
-    const anatomyWeight=poseWeight(f,SCENE.anatomy)
+    const clusterWeight=knowledgeWeight(f)
     const [sourceMarker,coreMarker]=anchorEmphasis(f)
     const drawParticle=(i:number)=>{
       const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
@@ -164,22 +154,22 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       const graphRole=cloud.graph[i*2]
       const onEdge=graphRole>0&&v.graphWeight>.4
       const visitedEdge=graphRole===1&&cloud.graph[i*2+1]<=v.graphProgress
-      const sharedSource = c===2 && anatomyWeight>0 && anatomyWeight>=seed
+      const sharedSource = c===2 && clusterWeight>0 && clusterWeight>=seed
       const source = sharedSource ? Math.floor((seed*23%1)*SOURCES.length) : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
       const color = SOURCES[source].color
       ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):color
       ctx.globalAlpha=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))
       const beadEmphasis=mark===1?(c===2?coreMarker:sourceMarker):1
       const grain=.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135))
-      const radius=onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),cloud.anatomyBeads[i]>0?anatomyWeight:0)
+      const radius=onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),cloud.knowledgeBeads[i]>0?clusterWeight:0)
       ctx.beginPath()
       ctx.arc(x,y,radius,0,Math.PI*2)
       ctx.fill()
     }
     for(let i=0;i<a.length/3;i+=6){
-      if(cloud.traits[i*4+1]!==1 && !(anatomyWeight>0 && cloud.anatomyBeads[i]>0))drawParticle(i)
+      if(cloud.traits[i*4+1]!==1 && !(clusterWeight>0 && cloud.knowledgeBeads[i]>0))drawParticle(i)
     }
-    if(anatomyWeight>0)ANATOMY_LINKS.forEach(route=>route.beadIds.forEach(drawParticle))
+    if(clusterWeight>0)KNOWLEDGE_LINKS.forEach(route=>route.beadIds.forEach(drawParticle))
     cloud.anchorIds.forEach(drawParticle)
     ctx.globalAlpha=1
   }
@@ -187,19 +177,13 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
 
 type Note = { text:string; at:Point; dx:number; dy:number; accent?:string; swatch?:string }
 type Trace = { points:Point[]; active?:boolean; color?:string; opacity?:number; weight?:number }
-const categoryLinks = [1,0,3,2,2]
-function activeClusterLink(category:number){
-  const other=categoryLinks[category]
-  return CLUSTER_LINKS.findIndex(({from,to})=>from===category&&to===other||to===category&&from===other)
-}
 const labelHalfWidth = (text:string,compact:boolean) => text.length*(compact?2.8:3.4)
 
 function clusterConnections(svg:SVGSVGElement){
   const links=svg.querySelector<SVGGElement>('.cluster-links')!
   const create=<K extends keyof SVGElementTagNameMap>(tag:K)=>document.createElementNS('http://www.w3.org/2000/svg',tag)
   const defs=create('defs')
-  const elements=[...CLUSTER_LINKS,...ANATOMY_LINKS].map(({from,to,points},i)=>{
-    const anatomy=i>=CLUSTER_LINKS.length
+  const elements=KNOWLEDGE_LINKS.map(({source,points},i)=>{
     const group=create('g'), gradient=create('linearGradient'), halo=create('path'), line=create('path')
     group.classList.add('cluster-link')
     gradient.id=`cluster-link-color-${i}`
@@ -207,41 +191,30 @@ function clusterConnections(svg:SVGSVGElement){
     halo.classList.add('cluster-link-halo')
     line.classList.add('cluster-link-line')
     for(const path of [halo,line])path.style.stroke=`url(#${gradient.id})`
-    const ports=[from,to].map((category,n)=>{
-      const color=anatomy&&category===2?'#ded8cd':groupColor(category===2?(from===2?to:from):category)
-      const stop=create('stop'),dot=create('circle')
+    for(const [n,color] of [groupColor(source),'#ded8cd'].entries()){
+      const stop=create('stop')
       stop.setAttribute('offset',String(n))
       stop.setAttribute('stop-color',color)
       gradient.append(stop)
-      dot.classList.add('cluster-link-port')
-      dot.style.stroke=color
-      dot.setAttribute('r','3.4')
-      return dot
-    })
+    }
     defs.append(gradient)
-    group.append(halo,line,...ports)
-    return {anatomy,group,gradient,line,halo,ports,points}
+    group.append(halo,line)
+    return {source,group,gradient,line,halo,points}
   })
   links.replaceChildren(defs,...elements.map(e=>e.group))
-  return (f:Frame,v:View,activeLink:number)=>{
-    const anatomy=f.chapter===SCENE.anatomy
-    const visible=anatomy||f.chapter===SCENE.connected
+  return (f:Frame,v:View,selectedCategory:number)=>{
+    const visible=f.chapter===SCENE.anatomy||f.chapter===SCENE.connected
     links.style.display=visible?'':'none'
     if(!visible)return
-    elements.forEach(({anatomy:isAnatomy,group,gradient,line,halo,ports,points:route},i)=>{
-      group.style.display=isAnatomy===anatomy?'':'none'
-      if(isAnatomy!==anatomy)return
+    elements.forEach(({source,group,gradient,line,halo,points:route})=>{
       const points=route.map(p=>project(p,v))
       const d='M'+points.map(([x,y])=>`${x.toFixed(2)},${y.toFixed(2)}`).join('L')
-      const active=i===activeLink
-      group.classList.toggle('is-active',active)
+      group.classList.toggle('is-active',source===selectedCategory)
       line.setAttribute('d',d)
       halo.setAttribute('d',d)
       for(const [j,[x,y]] of [points[0],points[points.length-1]].entries()){
         gradient.setAttribute(j?'x2':'x1',String(x))
         gradient.setAttribute(j?'y2':'y1',String(y))
-        ports[j].setAttribute('cx',String(x))
-        ports[j].setAttribute('cy',String(y))
       }
     })
   }
@@ -257,7 +230,7 @@ function overlay(world:HTMLElement){
   const heroGuide=svg.querySelector<SVGLineElement>('.hero-cloud-guide')!
   const drawClusterLinks=clusterConnections(svg)
   const noteKey=Array(labels.length).fill('')
-  return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,modelBlend:Float32Array,flows:Stream[],activeLink:number)=>{
+  return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,modelBlend:Float32Array,flows:Stream[],selectedCategory:number)=>{
     const notes:Note[]=[],traces:Trace[]=[]
     const anchored=(c:number)=>blendPoint(cloud.anchors[f.chapter][c],cloud.anchors[f.next][c],f.mix)
     const mobile=v.compact
@@ -384,8 +357,8 @@ function overlay(world:HTMLElement){
       link(flow.from,flow.to,flow.amount*(1-(flow.fade??0)*.96),groupColor(flow.category))
     }
     svg.setAttribute('viewBox',`0 0 ${v.width} ${v.height}`)
-    ;(layer as HTMLElement).style.opacity=f.alpha.toFixed(3)
-    drawClusterLinks(f,v,activeLink)
+    ;(layer as HTMLElement).style.opacity=f.chapter===SCENE.anatomy?'1':f.alpha.toFixed(3)
+    drawClusterLinks(f,v,selectedCategory)
     labels.forEach((label,i)=>{
       const n=notes[i];label.hidden=!n
       const line=leaders[i],pin=pins[i]
@@ -625,10 +598,9 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     if(key!==state){onView(view);state=key}
     onProgress(f)
     const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
-    const activeLink=activeClusterLink(selectedCategory)
-    drawOverlay(f,v,demo,cloud,modelBlend,moving,activeLink)
+    drawOverlay(f,v,demo,cloud,modelBlend,moving,selectedCategory)
     if(staticMode){drawStill(f,v,moving);return}
-    engine!.draw(f,v,moving,particleBudgets[Math.max(tier,compact?1:0)],clock,selectedCategory,activeLink)
+    engine!.draw(f,v,moving,particleBudgets[Math.max(tier,compact?1:0)],clock,selectedCategory)
     schedule()
   }
   function onPointer(event:PointerEvent){if(event.pointerType==='mouse'){targetX=event.clientX/width*2-1;targetY=1-event.clientY/height*2}}

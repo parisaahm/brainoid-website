@@ -25,11 +25,11 @@ const clusters: readonly Cluster[] = [
 ]
 export const CLUSTER_CENTERS = clusters.map(({ center }) => center)
 
-const anatomyCenters: readonly Point[] = [
+const knowledgeCenters: readonly Point[] = [
   [-1.43,.88,.03], [1.45,.89,.02], [0,-.03,.29], [-1.47,-.88,.12], [1.46,-.90,.14],
 ]
 
-function anatomyStrand(x: number, y: number, t: number): Point {
+function knowledgeStrand(x: number, y: number, t: number): Point {
   const side = Math.sign(x), row = Math.sign(y)
   const inv = 1-t
   return [
@@ -39,47 +39,19 @@ function anatomyStrand(x: number, y: number, t: number): Point {
   ]
 }
 
-type Route = { from: number; to: number; start: Point; bend: Point; end: Point }
-const routes: readonly Route[] = [
-  {from:0,to:1,start:[-.94,.86,-.03],bend:[.08,1.45,-.35],end:[.88,.83,-.02]},
-  {from:0,to:2,start:[-1.03,.51,.09],bend:[-.52,.40,.13],end:[-.25,.23,.22]},
-  {from:1,to:2,start:[1.19,.43,-.02],bend:[1.03,.07,-.14],end:[.50,.11,.16]},
-  {from:2,to:3,start:[-.37,-.09,.14],bend:[-1.77,.12,-.09],end:[-1.63,-.64,.11]},
-  {from:2,to:4,start:[.08,-.29,.11],bend:[.31,-1.06,-.02],end:[.89,-.73,.10]},
-]
-
-function routePoint({start,bend,end}:Route,t:number):Point {
-  const inv=1-t
-  return [
-    inv*inv*start[0]+2*inv*t*bend[0]+t*t*end[0],
-    inv*inv*start[1]+2*inv*t*bend[1]+t*t*end[1],
-    inv*inv*start[2]+2*inv*t*bend[2]+t*t*end[2],
-  ]
-}
-
 const linkStops = [.27,.52,.76]
-export const ANATOMY_LINKS = SOURCE_IDS.map(from => {
-  const [x,y] = anatomyCenters[from]
-  const at = (t:number) => anatomyStrand(x,y,.16+.69*t)
+export const KNOWLEDGE_LINKS = SOURCE_IDS.map(source => {
+  const [x,y] = knowledgeCenters[source]
+  const at = (t:number) => knowledgeStrand(x,y,.16+.69*t)
   return {
-    from, to:2, at,
-    points: Array.from({length:25},(_,i)=>anatomyStrand(x,y,.08+.83*i/24)),
-    beadIds: linkStops.map((_,i)=>(45+i)*clusters.length+from),
+    source, at,
+    points: Array.from({length:25},(_,i)=>knowledgeStrand(x,y,.08+.83*i/24)),
+    beadIds: linkStops.map((_,i)=>(45+i)*clusters.length+source),
   }
 })
-export const ANATOMY_BEAD_COUNT = ANATOMY_LINKS.length*linkStops.length
-const anatomyBeadsById = new Map(ANATOMY_LINKS.flatMap((route,i)=>
+export const KNOWLEDGE_BEAD_COUNT = KNOWLEDGE_LINKS.length*linkStops.length
+const knowledgeBeadsById = new Map(KNOWLEDGE_LINKS.flatMap((route,i)=>
   linkStops.map((t,j)=>[route.beadIds[j],{slot:i*linkStops.length+j+1,point:route.at(t)}] as const)))
-
-export const CLUSTER_LINKS = routes.map((route,i) => ({
-  ...route,
-  beadIds: linkStops.map((_,n)=>(20 + 3*i + n)*clusters.length + (n === 1 ? route.to : route.from)),
-  at: (t:number)=>routePoint(route,t),
-  points: Array.from({length:19},(_,j)=>routePoint(route,j/18)),
-}))
-
-// A few of the existing category beads move onto each link when knowledge connects.
-const linkBeads = new Map(CLUSTER_LINKS.flatMap(route => linkStops.map((t,n)=>[route.beadIds[n],route.at(t)] as const)))
 
 // The central ridge rises behind the warm folds. The cyan shoulder and violet base overlap their edges.
 const HERO_LOBES: readonly (readonly [Lobe, Lobe, Lobe])[] = [
@@ -200,7 +172,7 @@ export function makeCloud() {
   const poses = chapters.map(() => new Float32Array(count * 3))
   const traits = new Float32Array(count * 4)
   const librarySources = new Float32Array(count)
-  const anatomyBeads = new Float32Array(count)
+  const knowledgeBeads = new Float32Array(count)
   const graph = new Float32Array(count * 2)
   const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
   const anchors = poses.map(() => Array.from({ length: 5 }, () => [0, 0, 0] as Point))
@@ -224,14 +196,11 @@ export function makeCloud() {
       }
     }
     const classified = anchor ? clusters[color].anchor : clusterParticle(local, color, phase, radius)
-    const link = linkBeads.get(i)
-    const connected = link ?? classified
-    const anatomyCenter = anatomyCenters[color]
     const clusterCenter = clusters[color].center
-    const anatomyOffset: Point = [classified[0]-clusterCenter[0], classified[1]-clusterCenter[1], classified[2]-clusterCenter[2]]
-    const anatomyBead = anatomyBeadsById.get(i)
-    const anatomy = anatomyBead?.point ?? place(anatomyOffset, anatomyCenter, color===2?[.97,.88,1.07]:[1,1,1])
-    anatomyBeads[i] = anatomyBead?.slot ?? 0
+    const clusterOffset: Point = [classified[0]-clusterCenter[0], classified[1]-clusterCenter[1], classified[2]-clusterCenter[2]]
+    const knowledgeBead = knowledgeBeadsById.get(i)
+    const knowledge = knowledgeBead?.point ?? place(clusterOffset, knowledgeCenters[color], color===2?[.97,.88,1.07]:[1,1,1])
+    knowledgeBeads[i] = knowledgeBead?.slot ?? 0
     // Shared particles fill all four tiles. Keep each tile in its own source colour.
     librarySources[i] = color===2 ? Math.floor(mark*SOURCE_IDS.length) : sourceIndex
     const library = libraryParticle(librarySources[i],radius,sweep,latitude,phase,mark)
@@ -268,13 +237,13 @@ export function makeCloud() {
       graph.set([0,vertexIndex],i*2)
     }
     const close = place(original,[0,0,0],[.97,.96,1])
-    const variants = [original, anatomy, connected, library, tool, memory, retained,
+    const variants = [original, knowledge, knowledge, library, tool, memory, retained,
       reactive, employee, practice, autonomy, owned, vision, evidence, close]
     variants.forEach((point, pose) => {
       poses[pose].set(point, i * 3)
       if (anchor) anchors[pose][color] = point
     })
-    traits.set([color, anchor ? 1 : link ? .981 : mark, phase, sourceIndex], i * 4)
+    traits.set([color, anchor ? 1 : mark, phase, sourceIndex], i * 4)
   }
-  return { poses, traits, graph, anchors, anchorIds, librarySources, anatomyBeads }
+  return { poses, traits, graph, anchors, anchorIds, librarySources, knowledgeBeads }
 }
