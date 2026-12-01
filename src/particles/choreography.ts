@@ -6,6 +6,16 @@ export const ease = (v: number) => { const t = clamp(v); return t * t * (3 - 2 *
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export const ramp = (t: number, start: number, end: number) => ease((t - start) / (end - start))
 
+export const connectionTiming = {
+  linkStart: .015, linkEnd: .36, routeDelay: .033,
+  departure: .14, departureSpread: .44, flight: .28,
+}
+
+export function connectionReveal(t:number, route:number){
+  const {linkStart,linkEnd,routeDelay}=connectionTiming
+  return ramp(t-route*routeDelay,linkStart,linkEnd)
+}
+
 // X, desktop Y, desktop lens, mobile Y, mobile lens, pitch.
 const shots = [
   [.50,.617,.117,.515,.150,.30], [.725,.48,.097,.32,.137,-.045], [.727,.48,.101,.32,.137,-.045],

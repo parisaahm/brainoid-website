@@ -3,7 +3,7 @@ import { SOURCE_IDS } from '../knowledge'
 import { ramp, type Frame } from './choreography'
 import {
   ANSWER_SLOT, CHAT, CURATED, DEVICE_MODEL, EMPLOYEE, MEMORY_ITEM, MODELS,
-  SOURCE_STACK, WORKFLOW, libraryTilePoint, type Point,
+  SOURCE_STACK, WORKFLOW, WORKSPACE_LINKS, type Point,
 } from './formations'
 
 export type Stream = { category: number; from: Point; to: Point; amount: number; fade?: number; lines?: boolean }
@@ -22,8 +22,8 @@ export function streams(f: Frame, option: number, progress: number, modelBlend: 
   const fromSource = (category: number, to: Point) => send(category,SOURCE_STACK[category],to)
   switch (f.chapter) {
     case SCENE.library: {
-      const category = SOURCE_IDS[option]
-      return [send(category,libraryTilePoint(option,-.79,-.10),libraryTilePoint(option,-.30,-.10))]
+      const {category,from,to} = WORKSPACE_LINKS[option]
+      return [send(category,from,to)]
     }
     case SCENE.tools:
       return [fromSource(SOURCE_IDS[option],CURATED)]

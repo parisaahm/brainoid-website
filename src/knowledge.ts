@@ -17,12 +17,12 @@ export function groupColor(group: number) {
 
 export type Stage = { label: string; signal: string; detail: string; source?: string }
 
-export const LIBRARY: readonly Stage[] = [
-  { label: SOURCES[0].name, signal: 'Project brief / In workspace', detail: 'The written brief gives Fieldwork a starting point.' },
-  { label: SOURCES[1].name, signal: 'Discussion / In workspace', detail: 'The recorded project discussion adds a second source.' },
-  { label: SOURCES[2].name, signal: 'Project questions / In workspace', detail: 'Later AI conversations sit alongside the work that informed them.' },
-  { label: SOURCES[3].name, signal: 'Coding sessions / Optional', detail: 'When you use Brainoid Code, its session history can also inform the workspace.' },
-]
+export const LIBRARY = [
+  { label: 'Project brief', detail: 'The brief records the original research plan.' },
+  { label: 'Meeting recording', detail: 'The project discussion captures what changed.' },
+  { label: 'AI conversations', detail: 'Follow-up questions stay with the project.' },
+  { label: 'Code history', detail: 'Optional Brainoid Code sessions can add context.' },
+] as const
 
 export const TOOLS: readonly Stage[] = [
   { label: 'Notes', signal: 'Project brief / Notes', detail: 'Write and link the Fieldwork brief in Markdown.', source: links.product + '#notes' },

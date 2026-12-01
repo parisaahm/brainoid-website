@@ -20,9 +20,9 @@ const pages: Record<string, Page> = {
   '/product/': {
     label: 'Product / Limited alpha',
     title: <>A memory <em>that stays with you.</em></>,
-    deck: 'Brainoid IO connects notes, recordings, AI conversations and coding sessions in a workspace on your Mac. Auto-Memory curates the context you can reuse.',
+    deck: 'Keep your project’s notes, recordings and AI conversations together on your Mac. Auto-Memory retrieves relevant context for Chat and for AI Employees you configure.',
     entries: [
-      { id: 'library', title: 'Library of Knowledge', body: <><p>Link Markdown notes, transcribe recordings locally, and keep AI chats alongside your work. Optional Brainoid Code adds its session history. Include the sources you want Auto-Memory to draw on.</p><TourView name="notes"/><Source href={links.product + '#connected'}>Explore the workspace tools</Source></> },
+      { id: 'library', title: 'Library of Knowledge', body: <><p>Link Markdown notes, transcribe recordings locally, and keep AI chats alongside your work. Optional Brainoid Code adds its session history. Include the sources you want Auto-Memory to draw on.</p><TourView name="notes"/><Source href={links.product + '#connected'}>Explore the workspace tools</Source><Source href={links.compare}>See Brainoid’s comparison with other tools</Source></> },
       { id: 'memory', title: 'Knowledge Curator and Librarian', body: <><p>Auto-Memory connects material from included sources. Recall a topic and inspect its sources, capture information, revise what the workspace remembers or review what to forget. Your original notes remain distinct from your memory, which you can export.</p><TourView name="memory"/><Source href={links.product + '#memory'}>Explore Auto-Memory</Source></> },
       { id: 'processing', title: 'Your Choice of Model', body: <><p>Choose local AI, designated zero-retention routes, proprietary cloud models or a supported subscription within your workspace rules. Cloud models process the request and included context off the device. Retention depends on the route. Model changes leave the workspace memory in place.</p><Source href={links.security}>Read the processing policy</Source></> },
       { id: 'reactive', title: 'Reactive AI', body: <><p>Ask about a project in Chat with memory enabled. Fieldwork illustrates how a project brief and meeting notes inform a response. Optional Brainoid Code can work with repositories and coding agents.</p><TourView name="chat"/><Source href={links.product + '#chat'}>Read the official Chat guide</Source></> },
@@ -33,7 +33,7 @@ const pages: Record<string, Page> = {
   '/research/': {
     label: 'Research / Evidence',
     title: <>From research <em>to reality.</em></>,
-    deck: 'Brainoid has reported early experiments in scientific discovery and a deployment at Timenix. The live solver lets you inspect a concrete result for yourself.',
+    deck: 'Brainoid reports that an experimental AI Employee helped design a graph-search algorithm. You can try the live solver and read how Timenix applied related experimental builds to its own work.',
     entries: [
       { id: 'solver', title: 'A co-scientist for graph search', body: <><p className="eyebrow evidence-tag">Experimental research · Public demo</p><p>Brainoid reports that an experimental AI Employee contributed to the planning, design and implementation of a Hamiltonian cycle solver alongside mathematicians and developers. A Hamiltonian cycle visits every vertex once before returning to its starting point.</p><div className="statline"><span><strong>1,002</strong> vertices in the reported example</span><span><strong>177,706</strong> solver steps reported for that graph</span></div><p>These are figures from Brainoid’s proof page for a single difficult instance. Its wider benchmark results are unpublished.</p><Source href={links.demo}>Open the public solver demo</Source><Source href={links.proof + '#science'}>Read the research account</Source></> },
       { id: 'timenix', title: 'Timenix puts accumulated knowledge to work', body: <><p className="eyebrow evidence-tag">Reported deployment · Experimental builds</p><p>Timenix builds tools to protect attention from digital distractions. Brainoid reports that the team uses experimental AI Employees for documentation, competitor analysis, UX testing and company operations.</p><p className="evidence-note"><strong>Internal estimate.</strong> Timenix estimates a 10–20× overall productivity gain. The figure describes the team’s own experience.</p><Source href={links.proof + '#companies'}>Read Brainoid’s Timenix case study</Source></> },
@@ -43,7 +43,7 @@ const pages: Record<string, Page> = {
   '/founder/': {
     label: 'Company vision / Research',
     title: <>A different way to think about <em>intelligence.</em></>,
-    deck: 'Brainoid’s vision is that the context you create and the processes you learn should become a capability you can own and build on.',
+    deck: 'Brainoid’s approach starts with the knowledge you have already built. It lives in a workspace you control, and you can teach an AI Employee a process, review its work and keep the corrections.',
     entries: [
       { id: 'ownership', title: 'Own the context you build', body: <><p>Models and services change. Brainoid brings your files and accumulated memory into a workspace you control, so you can reuse them with permitted models as your work evolves.</p><Source href={links.idea}>Read Brainoid’s ownership philosophy</Source></> },
       { id: 'science', title: 'Put existing expertise to work', body: <><p>In Brainoid’s Hamiltonian cycle experiment, an AI Employee started from the documentation and knowledge of mathematicians and developers. The team reports using iterative trials and corrections to refine the solver.</p><Source href={links.proof + '#science'}>Read the experimental account</Source></> },
@@ -54,7 +54,7 @@ const pages: Record<string, Page> = {
   '/investors/': {
     label: 'Investors / Company brief',
     title: <>Intelligence <em>you can own.</em></>,
-    deck: 'Brainoid starts with knowledge workers whose effectiveness depends on accumulated context. Its thesis is that this context should remain useful across tools, models and workflows.',
+    deck: 'Brainoid IO brings a Mac-based knowledge library, reusable memory, model choice, Chat and configured AI Employees into one app for people whose work depends on what they know.',
     entries: [
       { id: 'technology', title: 'Technology and differentiation', body: <><p>A local knowledge library and Auto-Memory maintain workspace context outside the selected model. Processing rules are set per workspace. Configured AI Employees can use retrieved context inside their own isolated environment.</p><Source href="/product/">See the architecture and product boundaries</Source></> },
       { id: 'market', title: 'Individual and organisational use', body: <><p>Brainoid offers free personal use to individuals, including students and people working for themselves. Organisations can license the app for teams and get help adopting AI workflows.</p><Source href={links.enterprise}>Explore Brainoid for organisations</Source></> },
@@ -67,7 +67,7 @@ const pages: Record<string, Page> = {
   '/contact/': {
     label: 'Contact / Brainoid',
     title: <>Let’s talk about <em>what comes next.</em></>,
-    deck: 'Connect with Brainoid about investment, a research collaboration or bringing persistent memory to your own work.',
+    deck: 'Contact Brainoid about using Brainoid IO in your organisation, or request limited alpha access to try it on your Mac.',
     entries: [
       { id: 'founder', title: 'Email Brainoid', body: <><p>Use Brainoid’s published company address.</p><ButtonLink href={links.email}>contact@brainoid.co.uk</ButtonLink><Source href={links.enterprise}>Organisational enquiries</Source></> },
       { id: 'early-access', title: 'Get early access', body: <><p>Apply through Brainoid’s official alpha programme for Apple silicon Macs.</p><ButtonLink href={links.alpha} secondary>Request alpha access</ButtonLink></> },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Arrow, ButtonLink, SceneIndex } from './components'
-import { chapters, links, SCENE } from './content'
+import { chapters, links, pitchChapters, SCENE } from './content'
 import {
   AUTONOMY, SOURCES, EMPLOYEES, KNOWLEDGE_CLOUD_LABEL, LIBRARY, MEMORY, PRACTICE, PROCESSING, QUESTION, REACTIVE, TOOLS,
   tourAsset, type Stage,
@@ -14,18 +14,55 @@ function Chapter({ index, layout = 'split', children, scene }: {
   index: number; layout?: 'split' | 'center' | 'reverse' | 'knowledge'; children: ReactNode; scene?: ReactNode
 }) {
   const [id] = chapters[index]
-  const demo = index >= SCENE.library && index <= SCENE.ownership
+  const demo = index > SCENE.library && index <= SCENE.ownership
   return <section id={id} className={`chapter chapter-${id} layout-${layout}${demo?' product-chapter':''}`} data-chapter={index} aria-labelledby={`chapter-title-${index}`}>
     {index === SCENE.living && <span id="discover" className="scroll-start" aria-hidden="true"/>}
+    {index === SCENE.connected && <span id="connections" className="connection-reveal" aria-hidden="true"/>}
     <div className="chapter-panel"><div className="chapter-copy">
       <SceneIndex index={index}/>
       {children}
-    </div>{layout==='knowledge'?<div className="knowledge-plot-window" aria-hidden="true"/>:scene}</div>
+    </div>{scene ?? (layout==='knowledge' && <div className="knowledge-plot-window" aria-hidden="true"/>)}</div>
   </section>
 }
 
 function Title({ index, children }: { index: number; children: ReactNode }) {
   return <h2 id={`chapter-title-${index}`}>{children}</h2>
+}
+
+function PitchNavigation({ view }: { view: StoryView }) {
+  const menu = useRef<HTMLDetailsElement>(null)
+  const trigger = useRef<HTMLElement>(null)
+  const current = pitchChapters.filter(({index})=>index<=view.chapter).at(-1)?.index
+  const next = view.chapter>SCENE.living ? chapters[view.chapter+1] : undefined
+  const showReveal = view.chapter===SCENE.connected && (view.demo?.step??0)<3
+  return <nav className="pitch-nav" aria-label="Story navigation">
+    <details className="pitch-index" ref={menu} onKeyDown={event=>{
+      if(event.key==='Escape' && menu.current?.open){
+        menu.current.open=false
+        trigger.current?.focus()
+      }
+    }}>
+      <summary ref={trigger} className="pitch-control" aria-label="Story chapters">
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2">
+          <path d="M2 4h12M2 8h9M2 12h6"/>
+        </svg>
+        <span>Story</span>
+      </summary>
+      <ol className="pitch-index-list">
+        {pitchChapters.map(({index:chapter,title,detail})=><li key={chapter}>
+          <a href={'#'+chapters[chapter][0]} aria-current={current===chapter?'location':undefined}
+            onClick={()=>{if(menu.current)menu.current.open=false}}>
+            <span>{title}</span><small>{detail}</small>
+          </a>
+        </li>)}
+      </ol>
+    </details>
+    {next&&<a className="pitch-next pitch-control" href={showReveal?'#connections':'#'+next[0]}>
+      <span className="pitch-next-label">Next</span>
+      <span className="pitch-next-title">{showReveal?'Watch them connect':next[2]}</span>
+      <Arrow down/>
+    </a>}
+  </nav>
 }
 
 function PlotOverlay() {
@@ -59,6 +96,32 @@ function MachineText({ text, active, delay = 0 }: { text: string; active: boolea
 
 type DemoControls = { view: StoryView; choose: (chapter: DemoChapter, option: number) => void }
 
+function WorkspaceChapter({ view, choose }: DemoControls) {
+  const demo = view.demo?.chapter===SCENE.library ? view.demo : null
+  const option = demo?.option ?? 0
+  const exhibit = <figure className="workspace-figure" aria-labelledby="workspace-title">
+    <figcaption className="workspace-caption">
+      <strong id="workspace-title">Fieldwork</strong>
+      <span className="readout">Illustrative project</span>
+    </figcaption>
+    <div className="knowledge-plot-window workspace-plot">
+      <fieldset className="workspace-sources">
+        <legend className="visually-hidden">Fieldwork sources</legend>
+        {LIBRARY.map(({label},i)=><button type="button" key={label} aria-pressed={option===i}
+          style={{'--source-color':SOURCES[i].color} as CSSProperties}
+          onClick={()=>choose(SCENE.library,i)}>{label}</button>)}
+      </fieldset>
+    </div>
+    <p className="workspace-detail" aria-live={demo?.manual?'polite':'off'}>
+      <MachineText key={option} text={LIBRARY[option].detail} active={Boolean(demo)}/>
+    </p>
+  </figure>
+  return <Chapter index={SCENE.library} layout="knowledge" scene={exhibit}>
+    <Title index={SCENE.library}>One project. One workspace.</Title>
+    <p>Your project brief, meeting recordings, and AI conversations come together in a Brainoid IO workspace. Your project files live on your Mac.</p>
+  </Chapter>
+}
+
 function ProductChapter({ view, choose, index, title, summary, stages, label, layout, pending, footer, children }: DemoControls & {
   index: DemoChapter; title:ReactNode; summary:string; stages:readonly Stage[]; label:string
   layout?:'reverse'; pending?:string; footer?:ReactNode; children?:(option:number)=>ReactNode
@@ -69,18 +132,15 @@ function ProductChapter({ view, choose, index, title, summary, stages, label, la
   const pendingSignal = demo && !demo.ready ? pending : undefined
   const signal = pendingSignal ?? stage.signal
   const active = view.chapter===index
-  const library=index===SCENE.library
-  const selector=<fieldset className={library?'library-sources':'selector'}>
-    <legend className={library?'visually-hidden':undefined}>{label}</legend>
-    <div>{stages.map(({ label },i)=><button type="button" key={label} aria-pressed={option===i}
-      style={library?{'--source-color':SOURCES[i].color} as CSSProperties:undefined}
-      onClick={()=>choose(index,i)}>{label}</button>)}</div>
-  </fieldset>
   const exhibit = <div className="product-stage">
-    <div className="product-plot-window" aria-hidden={library?undefined:true}>{library&&selector}</div>
+    <div className="product-plot-window" aria-hidden="true"/>
     <div className="product-console">
       <p className="console-summary"><MachineText text={summary} active={active}/></p>
-      {library?<p className="readout library-demo-label">{label}</p>:selector}
+      <fieldset className="selector">
+        <legend>{label}</legend>
+        <div>{stages.map(({ label },i)=><button type="button" key={label} aria-pressed={option===i}
+          onClick={()=>choose(index,i)}>{label}</button>)}</div>
+      </fieldset>
       <div className="demo-output" aria-live={demo?.manual?'polite':'off'}>
         <p className="readout"><MachineText key={signal} text={signal} active={active}/></p>
         {children?.(option)}
@@ -143,10 +203,7 @@ export function Home() {
     <div className="world" aria-hidden="true" data-scene={view.chapter}>
       <canvas ref={canvas}/><canvas ref={staticCanvas} hidden/><PlotOverlay/>
     </div>
-    <nav className="chapter-rail" aria-label="Jump to a chapter">
-      {chapters.map(([id,title],i)=><a key={id} href={'#'+id} title={title} aria-label={title}
-        aria-current={view.chapter===i?'location':undefined}><span/></a>)}
-    </nav>
+    <PitchNavigation view={view}/>
     <button type="button" className="sound-toggle" aria-label={sound.on?'Turn sound off':sound.saved?'Resume sound':'Turn sound on'}
       aria-pressed={sound.on} disabled={!sound.available} onClick={()=>void sound.toggle()}>
       <span className="sound-icon" aria-hidden="true"><i/><i/><i/></span>
@@ -158,90 +215,85 @@ export function Home() {
         <div className="hero-cloud-space" aria-hidden="true"/>
         <figcaption className="hero-cloud-caption">{KNOWLEDGE_CLOUD_LABEL}</figcaption>
       </figure>
-      <a className="hero-scroll" href="#discover"><span>Scroll to discover</span><Arrow down/></a>
+      <a className="hero-scroll" href="#anatomy"><span>See what gets scattered</span><Arrow down/></a>
     </>}>
-      <h1 id="chapter-title-0">What if your knowledge<br className="hero-break"/> was alive?</h1>
-      <p>Brainoid IO connects what you know with what you want to achieve, empowering AI to work with your knowledge, not just your prompts.</p>
+      <h1 id="chapter-title-0">What if your knowledge was alive?</h1>
+      <p>Imagine this is your knowledge cloud, made up of your notes, recordings and AI chats. Brainoid IO connects those pieces. Here’s how it works.</p>
+      <p className="hero-platform readout">Available in limited alpha for Apple silicon Macs.</p>
     </Chapter>
 
     <Chapter index={SCENE.anatomy} layout="knowledge">
-      <Title index={SCENE.anatomy}>You know more than your AI does.</Title>
-      <p>Your ideas, conversations, decisions and discoveries are scattered across different tools. Brainoid IO brings them together.</p>
-      <ul className="category-index" aria-label="Knowledge sources">
-        {SOURCES.map(c=><li key={c.name}><span className="category-dot" style={{backgroundColor:c.color}}/>{c.name}</li>)}
-      </ul>
+      <Title index={SCENE.anatomy}>This is your knowledge, scattered across tools.</Title>
+      <p>Each tool holds a piece of your work. When you ask AI what to do next, you have to pull those pieces together yourself.</p>
     </Chapter>
 
     <Chapter index={SCENE.connected} layout="knowledge">
-      <Title index={SCENE.connected}>Knowledge grows when you connect it.</Title>
-      <p>Brainoid links ideas, decisions, conversations, and work history into a shared context layer for AI.</p>
+      <Title index={SCENE.connected}>This is your knowledge, connected.</Title>
+      <p>Brainoid IO links the sources you choose. Ask what changed in a project, and your AI can draw on both the original plan in your notes and the decisions from your meeting.</p>
     </Chapter>
 
-    <ProductChapter {...controls} index={SCENE.library} title="Meet Brainoid IO."
-      summary="Notes, meeting recordings, AI chat and coding history share one workspace on your Mac."
-      stages={LIBRARY} label="Fieldwork · Illustrative project"/>
+    <WorkspaceChapter {...controls}/>
 
     <ProductChapter {...controls} index={SCENE.tools} layout="reverse" title="One project, four connected tools."
-      summary="Follow Fieldwork from its written brief to a recorded discussion and the AI conversations that follow."
+      summary="Write a brief in Notes, transcribe a discussion locally in Speech, and bring that context into Chat. Optional Brainoid Code supports coding and automation."
       stages={TOOLS} label="Fieldwork tools"/>
 
-    <ProductChapter {...controls} index={SCENE.memory} title="Auto-Memory connects what you learn."
-      summary="Project files and memory stay separate. Review what the workspace remembers as sources change."
+    <ProductChapter {...controls} index={SCENE.memory} title="See what your AI remembers."
+      summary="Auto-Memory updates from the sources you include. Trace a memory back to its sources, revise what has changed, or choose what to forget."
       stages={MEMORY} label="Illustrative memory controls" pending="Auto-Memory / Updating view"
       footer={<a className="text-link" href={tourAsset('memory')}>See the official Fieldwork view <Arrow/></a>}/>
 
     <ProductChapter {...controls} index={SCENE.models} title={<>Change your AI.<br/>Keep your memory.</>}
-      summary="Switch to a route your workspace allows. Your files and memory stay in the workspace."
+      summary="Choose a local or permitted cloud model for the task. Your files and accumulated memory stay in the workspace when you switch."
       stages={PROCESSING} label="Processing routes"
       footer={<p className="readout console-status"><MachineText key={activeModel?.ready ? activeModel.option : 'readying'}
         text={activeModel?.ready&&(activeModel.option>0||activeModel.manual)?'Model / Changed · Memory / Retained':'Memory / Retained'}
         active={Boolean(activeModel)}/></p>}/>
 
     <ProductChapter {...controls} index={SCENE.action} title="Ask a question. Use what you know."
-      summary="Chat uses the Fieldwork brief and meeting notes to answer a question about the next research meeting."
+      summary="With memory enabled, Chat can use the Fieldwork brief and meeting notes to answer a question about the next research meeting. You can review its sources."
       stages={REACTIVE} label="Fieldwork · Illustrative Chat"
       pending={chat?.option===2?'Chat / Preparing response':chat?.option===1?'Chat / Finding relevant context':undefined}
       footer={<a className="text-link" href={tourAsset('chat')}>See the official Chat example <Arrow/></a>}>
       {option=><p className="demo-question"><MachineText text={QUESTION} active={option===0&&Boolean(chat)}/></p>}
     </ProductChapter>
 
-    <ProductChapter {...controls} index={SCENE.employees} title="Give knowledge to an AI Employee."
-      summary="With a supporting build, an AI Employee works in an isolated virtual computer with the active workspace and the access you grant."
+    <ProductChapter {...controls} index={SCENE.employees} title="Put that knowledge to work."
+      summary="With a supporting build and setup, an AI Employee uses the active workspace’s knowledge inside an isolated virtual computer, with access to the tools you allow."
       stages={EMPLOYEES} label="Illustrative roles · Setup required"/>
 
     <ProductChapter {...controls} index={SCENE.practice} layout="reverse" title="Teach it how you work."
-      summary="In Fieldwork, the AI Employee learns to prepare a meeting through instruction, review and practice."
+      summary="In Fieldwork, you teach an AI Employee to prepare a meeting agenda. Review its attempt and turn your corrections into instructions it can use next time."
       stages={PRACTICE} label="Fieldwork · Illustrative meeting routine"
       footer={<a className="text-link" href={tourAsset('employee')}>See the official teaching example <Arrow/></a>}/>
 
     <ProductChapter {...controls} index={SCENE.autonomy} title="Delegate as the work proves reliable."
-      summary="Start with routine tasks. Teach repeatable processes, then use what you know to explore and test what comes next."
+      summary="Timenix reports delegating routine admin, teaching repeatable workflows, and using accumulated research to evaluate product decisions."
       stages={AUTONOMY} label="Timenix · Reported use of experimental builds"/>
 
     <ProductChapter {...controls} index={SCENE.ownership} title="Your intelligence belongs to you."
-      summary="Each workspace has its own files, memory and rules. The active workspace’s AI Employee uses only the access you grant."
+      summary="Give each project its own files, memory and AI rules. Use local processing to keep model requests on your Mac, or choose a cloud route your workspace allows."
       stages={PROCESSING} label="Illustrative workspace policy"
       footer={<a href={links.security} className="text-link">Read the processing and access rules <Arrow/></a>}/>
 
     <Chapter index={SCENE.mind}>
       <Title index={SCENE.mind}>A different way to think about intelligence.</Title>
-      <p className="key-statement">Dr Pouya Baniasadi · Founder</p>
-      <p>What could AI do with the knowledge people have already built? Brainoid explored that question in a graph-search experiment using a team’s existing documentation and expertise. Brainoid IO brings the idea to everyday projects.</p>
+      <p>In Brainoid’s solver experiment, an AI Employee started with the team’s documentation and expertise. It helped mathematicians and developers plan, design and implement a graph-search algorithm.</p>
       <a className="text-link" href="/founder/">Explore the company vision <Arrow/></a>
     </Chapter>
 
     <Chapter index={SCENE.evidence} scene={<EvidenceGraph {...view.cycle}/>}>
       <Title index={SCENE.evidence}>From research to real work.</Title>
       <ul className="reference-ledger evidence-ledger">
-        <li><span className="readout">Experimental research / Public demo</span><a href="/research/#solver">1,002 vertices · 177,706 reported steps <Arrow/></a><p>One difficult Hamiltonian cycle instance. Wider benchmark results remain unpublished. The adjacent graph illustrates the problem.</p></li>
-        <li><span className="readout">Experimental deployment / Internal estimate</span><a href="/research/#timenix">AI Employees at Timenix <Arrow/></a><p>Timenix reports using experimental builds for product and operations and estimates a 10–20× productivity gain.</p></li>
+        <li><span className="readout">Experimental research / Public demo</span><a href="/research/#solver">1,002 vertices · 177,706 reported steps <Arrow/></a><p>Brainoid reports this run on one difficult graph. The diagram illustrates the Hamiltonian cycle problem. Wider benchmark results remain unpublished.</p></li>
+        <li><span className="readout">Experimental deployment / Internal estimate</span><a href="/research/#timenix">AI Employees at Timenix <Arrow/></a><p>Timenix used experimental builds in product development and operations. Its team estimates a 10–20× overall productivity gain.</p></li>
       </ul>
       <a className="text-link" href="/investors/">Read the investor brief <Arrow/></a>
     </Chapter>
 
     <Chapter index={SCENE.closing} layout="center">
       <Title index={SCENE.closing}>Own Your Intelligence.</Title>
-      <p>Brainoid IO 0.0.1 is in limited alpha for Apple silicon Macs with macOS 26 or later. Personal use is free. Optional cloud processing costs extra.</p>
+      <p>Start with one project. Brainoid IO 0.0.1 is in limited alpha for Apple silicon Macs running macOS 26 or later. Personal use is free. Optional cloud AI costs extra.</p>
       <div className="cta-row">
         <ButtonLink href={links.alpha}>Request alpha access</ButtonLink>
         <ButtonLink href={links.enterprise} secondary>For organisations</ButtonLink>

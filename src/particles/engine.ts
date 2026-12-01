@@ -1,10 +1,10 @@
 import { SCENE } from '../content'
 import { SOURCES, SOURCE_IDS, groupColor, TOOLS } from '../knowledge'
-import { clamp, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
+import { clamp, connectionReveal, connectionTiming, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
 import {
   ANSWER_SLOT, CHAT, CLUSTER_CENTERS, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
-  KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, LIBRARY_FRAME, MEMORY_ITEM, MODELS, SOURCE_STACK,
-  WORKFLOW, libraryTilePoint, makeCloud, type Point,
+  KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, MEMORY_ITEM, MODELS, SOURCE_STACK,
+  WORKFLOW, WORKSPACE_LINKS, libraryTilePoint, makeCloud, type Point,
 } from './formations'
 import { fragmentShader, vertexShader } from './shaders'
 import { cycleProgress, cycleVertices } from './research-graph'
@@ -34,6 +34,7 @@ const palette = SOURCES.flatMap(({color})=>[1,3,5].map(i=>parseInt(color.slice(i
 const choiceDuration=780
 const particleBudgets=[COUNT,38000,27000,18000,12000]
 const qualitySampleFrames=45
+const heroIntakeDuration=52_000
 const blendPoint = (a:Point,b:Point,t:number):Point => [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]
 const arcPoint = (from:Point,to:Point,t:number,lift:number):Point => {
   const [x,y,z]=blendPoint(from,to,t)
@@ -47,12 +48,21 @@ function project([x,y,z]:Point,v:View) {
   return [v.cx+x1*v.scale*k,v.cy-(d*y-e*z1)*v.scale*k] as const
 }
 
-function sampleLinkBeads(route:(typeof KNOWLEDGE_LINKS)[number],samples:Float32Array,clock:number,offset:number){
-  route.beadIds.forEach((_,i)=>{
-    const phase=(clock*.49+i/route.beadIds.length)%1
-    const slot=offset+i*4
-    samples.set(route.at(phase),slot)
-    samples[slot+3]=ease(phase/.13)*ease((1-phase)/.13)
+function particlePoses({chapter,next,mix}:Frame){
+  // Hold the separated formation up to the start of chapter three.
+  const building=chapter===SCENE.connected&&mix===0
+  return {from:building?SCENE.anatomy:chapter,to:building||chapter===SCENE.anatomy?chapter:next,building}
+}
+
+function sampleKnowledgeBeads(samples:Float32Array,clock:number,t:number){
+  KNOWLEDGE_LINKS.forEach((route,index)=>{
+    const reveal=connectionReveal(t,index)
+    route.beadIds.forEach((_,i)=>{
+      const phase=((clock+index*.31)*.49+i/route.beadIds.length)%1
+      const slot=(index*route.beadIds.length+i)*4
+      samples.set(route.at(Math.min(phase,reveal)),slot)
+      samples[slot+3]=ease(phase/.13)*ease((1-phase)/.13)*ease((reveal-phase)/.06)
+    })
   })
 }
 
@@ -92,28 +102,36 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   const targets=new Float32Array(20),sources=new Float32Array(20),formats=new Float32Array(5)
   const graph=uniform('Graph')
   const library=uniform('LibraryWeight')
+  const intake=uniform('HeroIntake')
+  const connection=uniform('Connection')
   const knowledgeBeads=uniform('KnowledgeBeads[0]')
   const anchors=uniform('AnchorEmphasis')
   const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
   gl.uniform3fv(uniform('Colors[0]'),palette)
   gl.uniform3fv(uniform('ClusterCenters[0]'),CLUSTER_CENTERS.flat())
+  gl.uniform3fv(uniform('KnowledgeCurves[0]'),KNOWLEDGE_LINKS.flatMap(route=>route.controls.flat()))
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL)
   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
-  let prev=-1
+  let previousFrom=-1,previousTo=-1
   return {
-    draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number){
+    draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number,heroIntake:number){
       const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
       if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py;gl.viewport(0,0,px,py)}
-      if(prev!==f.chapter){attr('aFrom',f.chapter,3);attr('aTo',f.next,3);prev=f.chapter}
+      const {from,to,building}=particlePoses(f)
+      if(previousFrom!==from){attr('aFrom',from,3);previousFrom=from}
+      if(previousTo!==to){attr('aTo',to,3);previousTo=to}
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       gl.uniform2f(size,v.width,v.height);gl.uniform2f(center,v.cx-v.width/2,v.height/2-v.cy)
       gl.uniform4f(rotation,Math.cos(v.yaw),Math.sin(v.yaw),Math.cos(v.pitch),Math.sin(v.pitch))
       gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
       gl.uniform2f(graph,v.graphWeight,v.graphProgress)
       gl.uniform1f(library,poseWeight(f,SCENE.library))
+      gl.uniform2f(intake,heroIntake,poseWeight(f,SCENE.living))
       const clusterWeight=knowledgeWeight(f)
-      if(clusterWeight>0){
-        KNOWLEDGE_LINKS.forEach((route,i)=>sampleLinkBeads(route,knowledgeSamples,clock+i*.31,i*route.beadIds.length*4))
+      const connected=f.chapter===SCENE.connected
+      gl.uniform3f(connection,connected?f.t:0,connected?1-f.mix:0,Number(building))
+      if(connected){
+        sampleKnowledgeBeads(knowledgeSamples,clock,f.t)
         gl.uniform4fv(knowledgeBeads,knowledgeSamples)
       }
       gl.uniform2f(anchors,...anchorEmphasis(f))
@@ -134,42 +152,64 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
 
 function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
   const ctx=canvas.getContext('2d')
+  const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
   return (f:Frame,v:View,flows:Stream[])=>{
     if(!ctx)return
     const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
     if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py}
     ctx.setTransform(px/v.width,0,0,py/v.height,0,0)
     ctx.clearRect(0,0,v.width,v.height)
-    const a=cloud.poses[f.chapter],b=cloud.poses[f.next]
+    const {from,to,building}=particlePoses(f)
+    const a=cloud.poses[from],b=cloud.poses[to]
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
     const tileWeight=poseWeight(f,SCENE.library)
     const clusterWeight=knowledgeWeight(f)
     const [sourceMarker,coreMarker]=anchorEmphasis(f)
+    const beadWeight=f.chapter===SCENE.connected?ramp(f.t,.015,.14)*(1-f.mix):0
+    if(beadWeight>0)sampleKnowledgeBeads(knowledgeSamples,.6,f.t)
     const drawParticle=(i:number)=>{
       const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
       let p:Point=[lerp(a[k],b[k],f.mix),lerp(a[k+1],b[k+1],f.mix),lerp(a[k+2],b[k+2],f.mix)]
+      const knowledgeSource=Math.floor((seed*23%1)*SOURCES.length)
+      let flightOpacity=1
+      if(c===2&&building){
+        const {departure,departureSpread,routeDelay,flight:duration}=connectionTiming
+        const flight=clamp((f.t-departure-seed*departureSpread-knowledgeSource*routeDelay)/duration)
+        if(flight>0){
+          const travel=ramp(flight,.08,.84), path=KNOWLEDGE_LINKS[knowledgeSource].at(travel)
+          const spread=Math.sin(travel*Math.PI)
+          const next=blendPoint([path[0],path[1]+(mark-.5)*.11*spread,path[2]+Math.sin(seed*74)*.10*spread],
+            [b[k],b[k+1],b[k+2]],ramp(flight,.72,1))
+          p=blendPoint(p,next,ramp(flight,0,.29))
+          flightOpacity-=.68*ramp(flight,.15,.55)*(1-ramp(flight,.72,1))
+        }
+      }
       const flow = mark<=.083 ? byColor.get(c) : undefined
       if(flow)p=blendPoint(p,arcPoint(flow.from,flow.to,ramp(flow.amount,seed*.32,.68+seed*.32),.18),ramp(flow.amount,0,.17))
+      const beadSlot=(cloud.knowledgeBeads[i]-1)*4
+      const bead=beadSlot>=0?beadWeight:0
+      if(bead>0)p=blendPoint(p,[knowledgeSamples[beadSlot],knowledgeSamples[beadSlot+1],knowledgeSamples[beadSlot+2]],bead)
       const [x,y]=project(p,v)
       const graphRole=cloud.graph[i*2]
       const onEdge=graphRole>0&&v.graphWeight>.4
       const visitedEdge=graphRole===1&&cloud.graph[i*2+1]<=v.graphProgress
       const sharedSource = c===2 && clusterWeight>0 && clusterWeight>=seed
-      const source = sharedSource ? Math.floor((seed*23%1)*SOURCES.length) : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
+      const source = sharedSource ? knowledgeSource : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
       const color = SOURCES[source].color
       ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):color
-      ctx.globalAlpha=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))
+      const opacity=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*flightOpacity
+      ctx.globalAlpha=bead>0?lerp(opacity,knowledgeSamples[beadSlot+3],bead):opacity
       const beadEmphasis=mark===1?(c===2?coreMarker:sourceMarker):1
       const grain=.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135))
-      const radius=onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),cloud.knowledgeBeads[i]>0?clusterWeight:0)
+      const radius=onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),bead)
       ctx.beginPath()
       ctx.arc(x,y,radius,0,Math.PI*2)
       ctx.fill()
     }
     for(let i=0;i<a.length/3;i+=6){
-      if(cloud.traits[i*4+1]!==1 && !(clusterWeight>0 && cloud.knowledgeBeads[i]>0))drawParticle(i)
+      if(cloud.traits[i*4+1]!==1 && !(beadWeight>0 && cloud.knowledgeBeads[i]>0))drawParticle(i)
     }
-    if(clusterWeight>0)KNOWLEDGE_LINKS.forEach(route=>route.beadIds.forEach(drawParticle))
+    if(beadWeight>0)KNOWLEDGE_LINKS.forEach(route=>route.beadIds.forEach(drawParticle))
     cloud.anchorIds.forEach(drawParticle)
     ctx.globalAlpha=1
   }
@@ -183,7 +223,7 @@ function clusterConnections(svg:SVGSVGElement){
   const links=svg.querySelector<SVGGElement>('.cluster-links')!
   const create=<K extends keyof SVGElementTagNameMap>(tag:K)=>document.createElementNS('http://www.w3.org/2000/svg',tag)
   const defs=create('defs')
-  const elements=KNOWLEDGE_LINKS.map(({source,points},i)=>{
+  const elements=KNOWLEDGE_LINKS.map((route,i)=>{
     const group=create('g'), gradient=create('linearGradient'), halo=create('path'), line=create('path')
     group.classList.add('cluster-link')
     gradient.id=`cluster-link-color-${i}`
@@ -191,7 +231,7 @@ function clusterConnections(svg:SVGSVGElement){
     halo.classList.add('cluster-link-halo')
     line.classList.add('cluster-link-line')
     for(const path of [halo,line])path.style.stroke=`url(#${gradient.id})`
-    for(const [n,color] of [groupColor(source),'#ded8cd'].entries()){
+    for(const [n,color] of [groupColor(route.source),'#ded8cd'].entries()){
       const stop=create('stop')
       stop.setAttribute('offset',String(n))
       stop.setAttribute('stop-color',color)
@@ -199,20 +239,25 @@ function clusterConnections(svg:SVGSVGElement){
     }
     defs.append(gradient)
     group.append(halo,line)
-    return {source,group,gradient,line,halo,points}
+    return {route,group,gradient,line,halo}
   })
   links.replaceChildren(defs,...elements.map(e=>e.group))
   return (f:Frame,v:View,selectedCategory:number)=>{
-    const visible=f.chapter===SCENE.anatomy||f.chapter===SCENE.connected
+    const visible=f.chapter===SCENE.connected
     links.style.display=visible?'':'none'
     if(!visible)return
-    elements.forEach(({source,group,gradient,line,halo,points:route})=>{
-      const points=route.map(p=>project(p,v))
+    elements.forEach(({route,group,gradient,line,halo},index)=>{
+      const progress=connectionReveal(f.t,index)
+      group.style.display=progress>0?'':'none'
+      if(progress<=0)return
+      const visiblePoints=route.points.slice(0,Math.ceil(progress*(route.points.length-1)))
+      visiblePoints.push(route.at(progress))
+      const points=visiblePoints.map(p=>project(p,v))
       const d='M'+points.map(([x,y])=>`${x.toFixed(2)},${y.toFixed(2)}`).join('L')
-      group.classList.toggle('is-active',source===selectedCategory)
+      group.classList.toggle('is-active',route.source===selectedCategory)
       line.setAttribute('d',d)
       halo.setAttribute('d',d)
-      for(const [j,[x,y]] of [points[0],points[points.length-1]].entries()){
+      for(const [j,[x,y]] of [points[0],project(route.points[route.points.length-1],v)].entries()){
         gradient.setAttribute(j?'x2':'x1',String(x))
         gradient.setAttribute(j?'y2':'y1',String(y))
       }
@@ -273,12 +318,10 @@ function overlay(world:HTMLElement){
     const option=demo?.option??0
     const accent='#e3ded5',gap=mobile?21:31
     if(f.chapter===SCENE.library){
-      SOURCE_IDS.forEach((id,i)=>{
-        const selected=option===i, color=groupColor(id)
-        traces.push({points:LIBRARY_FRAME.map(([u,y])=>libraryTilePoint(i,u,y)),
-          color,opacity:selected?.68:.32,weight:selected?1.5:1})
-        traces.push({points:LIBRARY_FRAME.slice(0,3).map(([u,y])=>libraryTilePoint(i,u,y-.047,-.10)),
-          color,opacity:selected?.43:.24})
+      bounds(-2.24,2.24,-1.47,1.43,.68)
+      WORKSPACE_LINKS.forEach(({category,from,to},i)=>{
+        traces.push({points:Array.from({length:13},(_,j)=>arcPoint(from,to,j/12,.18)),
+          color:groupColor(category),opacity:option===i?.62:.26})
       })
     }
     if(f.chapter===SCENE.tools||f.chapter===SCENE.memory){
@@ -411,7 +454,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   const panels=sections.map(section=>section.querySelector<HTMLElement>('.chapter-panel')!)
   const knowledgeWindows=panels.map(panel=>panel.querySelector<HTMLElement>('.knowledge-plot-window'))
   const productWindows=panels.map(panel=>panel.querySelector<HTMLElement>('.product-plot-window'))
-  const libraryButtons=[...track.querySelectorAll<HTMLButtonElement>('.library-sources button')]
+  const workspaceButtons=[...track.querySelectorAll<HTMLButtonElement>('.workspace-sources button')]
   const heroCloudSpace=track.querySelector<HTMLElement>('.hero-cloud-space')
   const heroCaption=track.querySelector<HTMLElement>('.hero-cloud-caption')
   const evidenceSpace=track.querySelector<HTMLElement>('.evidence-plot-window')
@@ -421,6 +464,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   const scrollCue=track.querySelector<HTMLElement>('.hero-scroll')
   let engine:ReturnType<typeof webgl>=null
   let width=1,height=1,raf=0,last=0,born=0,active=true,lost=false
+  let heroIntake=0
   let tier=0,frames=0,frameTime=0,fastFrames=0,healthySamples=0,fastCadence=false
   let ranges:{start:number;hold:number;end:number}[]=[]
   let heroLayout:HeroLayout|null=null
@@ -512,6 +556,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     if(scrollCue)scrollCue.style.opacity=chapter===0 ? String(1-ease((f.t-.18)/.38)) : '0'
     if(heroCaption)heroCaption.style.opacity=chapter===SCENE.living?String(f.alpha):'0'
     const dt=last?Math.min(now-last,90):16.7
+    if(chapter===SCENE.living)heroIntake=staticMode?1:clamp(heroIntake+dt/heroIntakeDuration)
+    else heroIntake=1
     if(!staticMode&&last)adjustParticleBudget(dt)
     last=now
     const easeIn=staticMode?1:1-Math.exp(-dt/85)
@@ -532,7 +578,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const hero=poseWeight(f,SCENE.living)
     const clock=(now-born)/1000
     const drift=lerp(Math.sin(clock*.22)*.046,Math.sin(clock*.66)*.085,hero)
-    const shortAction=compact&&height<=730?lerp(Number(chapter>=SCENE.library&&chapter<=SCENE.ownership),Number(f.next>=SCENE.library&&f.next<=SCENE.ownership),f.mix):0
+    const shortAction=compact&&height<=730?lerp(Number(chapter>SCENE.library&&chapter<=SCENE.ownership),Number(f.next>SCENE.library&&f.next<=SCENE.ownership),f.mix):0
     const heightLimit=compact?.102:.181
     const scale=Math.min(width*f.lens,height*heightLimit)*(1-.08*shortAction)
     const graphWeight=chapter===SCENE.evidence ? 1-f.mix : f.next===SCENE.evidence ? f.mix : 0
@@ -562,7 +608,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const zoom=chapter===SCENE.connected?1+.052*ease(f.t)*(1-f.mix):1
       v.cx=lerp(v.cx,x-(compact?0:width*.018),weight)
       v.cy=lerp(v.cy,y,weight)
-      v.scale=lerp(v.scale,Math.min(width*(compact?.18:.192),height*.30,175)*zoom,weight)
+      const lens=Math.min(width*(compact?.18:.192),height*lerp(.30,.275,poseWeight(f,SCENE.library)),175)
+      v.scale=lerp(v.scale,lens*zoom,weight)
     }
     const productFrom=productLayouts[chapter],productTo=productLayouts[f.next]
     const from=productFrom??productTo
@@ -574,16 +621,15 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
         width:lerp(from.width,to.width,f.mix),height:lerp(from.height,to.height,f.mix),
       }
       v.cx=lerp(v.cx,box.x,productWeight);v.cy=lerp(v.cy,box.y,productWeight)
-      const library=chapter===SCENE.library||f.next===SCENE.library
-      v.scale=lerp(v.scale,Math.min(box.width*(library?.216:.205),box.height*(compact?.303:.332),153),productWeight)
+      v.scale=lerp(v.scale,Math.min(box.width*.205,box.height*(compact?.303:.332),153),productWeight)
       if(productFrom)v.productPlot=box
     }
-    if(chapter===SCENE.library&&productFrom&&f.mix===0){
-      const left=productFrom.x-productFrom.width/2,top=productFrom.y-productFrom.height/2
-      libraryButtons.forEach((button,i)=>{
-        const [x,y]=project(libraryTilePoint(i,0,-.33),v)
+    if(chapter===SCENE.library&&knowledgeFrom&&f.mix===0){
+      const left=knowledgeFrom.x-knowledgeFrom.width/2,top=knowledgeFrom.y-knowledgeFrom.height/2
+      workspaceButtons.forEach((button,i)=>{
+        const [x,y]=project(libraryTilePoint(i,0,-.43),v)
         button.style.setProperty('--source-x',`${(x-left).toFixed(1)}px`)
-        button.style.setProperty('--source-y',`${(y-top+28).toFixed(1)}px`)
+        button.style.setProperty('--source-y',`${(y-top+8).toFixed(1)}px`)
       })
     }
     if(evidenceLayout&&graphWeight>0){
@@ -600,7 +646,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
     drawOverlay(f,v,demo,cloud,modelBlend,moving,selectedCategory)
     if(staticMode){drawStill(f,v,moving);return}
-    engine!.draw(f,v,moving,particleBudgets[Math.max(tier,compact?1:0)],clock,selectedCategory)
+    engine!.draw(f,v,moving,particleBudgets[Math.max(tier,compact?1:0)],clock,selectedCategory,heroIntake)
     schedule()
   }
   function onPointer(event:PointerEvent){if(event.pointerType==='mouse'){targetX=event.clientX/width*2-1;targetY=1-event.clientY/height*2}}

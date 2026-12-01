@@ -1,4 +1,5 @@
-import { KNOWLEDGE_BEAD_COUNT } from './formations'
+import { connectionTiming } from './choreography'
+import { KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, KNOWLEDGE_LINK_RANGE, KNOWLEDGE_LINK_START } from './formations'
 
 export const vertexShader = `#version 300 es
 precision highp float;
@@ -14,22 +15,49 @@ uniform float uScale, uDpr, uBlend, uTime;
 uniform vec4 uStreams[5], uOrigins[5];
 uniform float uLines[5];
 uniform vec2 uGraph;
+uniform vec2 uHeroIntake;
+uniform vec3 uConnection;
 uniform vec3 uColors[4];
 uniform float uLibraryWeight;
 uniform vec2 uAnchorEmphasis;
 uniform vec3 uClusterCenters[5];
 uniform vec4 uKnowledgeBeads[${KNOWLEDGE_BEAD_COUNT}];
+uniform vec3 uKnowledgeCurves[${KNOWLEDGE_LINKS.length*4}];
 out vec3 vColor;
 out float vAlpha;
 out float vSize;
 out float vDepthRadius;
+
+vec3 knowledgePath(int source,float progress){
+  float t=${KNOWLEDGE_LINK_START}+${KNOWLEDGE_LINK_RANGE}*progress;
+  float inv=1.0-t;
+  int i=source*4;
+  return inv*inv*inv*uKnowledgeCurves[i]
+    + 3.0*inv*inv*t*uKnowledgeCurves[i+1]
+    + 3.0*inv*t*t*uKnowledgeCurves[i+2]
+    + t*t*t*uKnowledgeCurves[i+3];
+}
 
 void main() {
   int type = int(aTraits.x);
   int source = int(uLibraryWeight>0.0 && uLibraryWeight>=aTraits.z ? aLibrarySource : aTraits.w);
   vec3 p = mix(aFrom,aTo,uBlend);
   float seed = aTraits.z;
-  if(type==2 && uCategory.x>0.0 && uCategory.x>=seed) source = int(fract(seed*23.0)*4.0);
+  int knowledgeSource = int(fract(seed*23.0)*4.0);
+  if(type==2 && uCategory.x>0.0 && uCategory.x>=seed) source = knowledgeSource;
+  float flightOpacity = 1.0;
+  if(type==2 && uConnection.z>0.0){
+    float departure = ${connectionTiming.departure}+seed*${connectionTiming.departureSpread}+float(knowledgeSource)*${connectionTiming.routeDelay};
+    float flight = clamp((uConnection.x-departure)/${connectionTiming.flight},0.0,1.0);
+    if(flight>0.0){
+      float travel = smoothstep(.08,.84,flight);
+      vec3 path = knowledgePath(knowledgeSource,travel);
+      path += vec3(0.0,(aTraits.y-.5)*.11,sin(seed*74.0)*.10)*sin(travel*3.14159);
+      vec3 arrival = mix(path,aTo,smoothstep(.72,1.0,flight));
+      p = mix(aFrom,arrival,smoothstep(0.0,.29,flight));
+      flightOpacity -= .68*smoothstep(.15,.55,flight)*(1.0-smoothstep(.72,1.0,flight));
+    }
+  }
   float anchor = step(1.0,aTraits.y);
   float phase = uTime * (0.22 + seed*0.16) + seed*74.0;
   p += vec3(sin(phase),cos(phase*1.13),sin(phase*0.7)) * mix(.015,.004,uGraph.x) * (1.0-anchor);
@@ -52,7 +80,7 @@ void main() {
     streamFade = origin.w*join;
   }
 
-  float knowledgeBead = step(1.0,aKnowledgeBead)*uCategory.x;
+  float knowledgeBead = step(1.0,aKnowledgeBead)*uConnection.y*smoothstep(.015,.14,uConnection.x);
   float beadOpacity = 0.0;
   if(knowledgeBead>0.0){
     vec4 link = uKnowledgeBeads[int(aKnowledgeBead)-1];
@@ -66,6 +94,24 @@ void main() {
   p = vec3(p.x,cx*p.y-sx*p.z,sx*p.y+cx*p.z);
   float perspective = 6.5/(6.5-p.z);
   vec2 xy = p.xy*uScale*perspective + uCenter;
+  float intakePresence = 0.0;
+  if(uHeroIntake.y>0.0 && uHeroIntake.x<1.0 && aTraits.y<.92 && fract(seed*37.0+aTraits.y*19.0)<.0065){
+    // Let the first few grains cross the edge by the time the hero is first drawn.
+    float stagger = fract(seed*23.0+aTraits.y*41.0);
+    float departure = .76*mix(stagger,stagger*stagger,.52);
+    float intakeTime = mix(1.0,uHeroIntake.x+.022,uHeroIntake.y);
+    float progress = clamp((intakeTime-departure)/(.155+seed*.075),0.0,1.0);
+    if(progress<1.0){
+      float side = source==0 || source==2 ? -1.0 : 1.0;
+      float band = source<2 ? 1.0 : -1.0;
+      // Start outside the projected viewport and ease into the resting position.
+      vec2 start = vec2(side*(uSize.x*.506+5.0+seed*9.0),uCenter.y+uScale*(band*.74+(seed-.5)*.72));
+      vec2 bend = mix(start,xy,.48)+vec2(0.0,band*uScale*.32);
+      float travel = progress*(1.0+progress*(1.0-progress));
+      xy = mix(mix(start,bend,travel),mix(bend,xy,travel),travel);
+      intakePresence = 1.0-smoothstep(.18,.75,progress);
+    }
+  }
   gl_Position = vec4(xy*2.0/uSize,-p.z*.11,1.0);
 
   float front = smoothstep(-1.45,1.52,p.z);
@@ -86,7 +132,8 @@ void main() {
   float lens = clamp(uScale/135.0,.43,1.08);
   float diameter = (grain*mix(.67,1.0,lens) + bead*lens*beadEmphasis) * mix(.84,1.09,front) * perspective;
   diameter += join*1.10;
-  vAlpha = (.54+front*.34+seed*.10) * (1.0-streamFade);
+  diameter = mix(diameter,max(diameter,2.4),intakePresence);
+  vAlpha = (.54+front*.34+seed*.10) * (1.0-streamFade)*flightOpacity;
   vec3 beadLight = mix(material*1.45,vec3(1.0,.96,.86),.28);
   vColor = mix(vColor,beadLight,knowledgeBead);
   diameter = mix(diameter,(3.9+3.1*lens+seed*.9)*perspective,knowledgeBead);

@@ -29,23 +29,22 @@ const knowledgeCenters: readonly Point[] = [
   [-1.43,.88,.03], [1.45,.89,.02], [0,-.03,.29], [-1.47,-.88,.12], [1.46,-.90,.14],
 ]
 
-function knowledgeStrand(x: number, y: number, t: number): Point {
-  const side = Math.sign(x), row = Math.sign(y)
-  const inv = 1-t
-  return [
-    inv**3*x*.82 + 3*inv**2*t*side*.84 + 3*inv*t*t*side*.92 + t**3*side*.16,
-    inv**3*y*.84 + 3*inv**2*t*y*.55 + 3*inv*t*t*row*.12 + t**3*row*.10,
-    .12 + t*.33,
-  ]
-}
-
 const linkStops = [.27,.52,.76]
+export const KNOWLEDGE_LINK_START = .08
+export const KNOWLEDGE_LINK_RANGE = .83
 export const KNOWLEDGE_LINKS = SOURCE_IDS.map(source => {
   const [x,y] = knowledgeCenters[source]
-  const at = (t:number) => knowledgeStrand(x,y,.16+.69*t)
+  const side = Math.sign(x), row = Math.sign(y)
+  const controls: readonly Point[] = [[x*.82,y*.84,.12],[side*.84,y*.55,.23],[side*.92,row*.12,.34],[side*.16,row*.10,.45]]
+  const at = (progress:number):Point => {
+    const t=KNOWLEDGE_LINK_START+KNOWLEDGE_LINK_RANGE*progress, inv=1-t
+    const [a,b,c,d]=controls
+    const axis=(i:0|1|2) => inv**3*a[i]+3*inv**2*t*b[i]+3*inv*t*t*c[i]+t**3*d[i]
+    return [axis(0),axis(1),axis(2)]
+  }
   return {
-    source, at,
-    points: Array.from({length:25},(_,i)=>knowledgeStrand(x,y,.08+.83*i/24)),
+    source, at, controls,
+    points: Array.from({length:25},(_,i)=>at(i/24)),
     beadIds: linkStops.map((_,i)=>(45+i)*clusters.length+source),
   }
 })
@@ -73,14 +72,17 @@ export const SOURCE_STACK: readonly Point[] = [
   [-1.52,.85,.16], [-1.52,.29,.19], [-.49,.05,-.46], [-1.52,-.29,.21], [-1.52,-.85,.26],
 ]
 const LIBRARY_TILES: readonly Point[] = [
-  [-.91,.84,.05], [.91,.84,-.14], [-.91,-.76,-.08], [.91,-.76,.13],
+  [-1.12,.73,.11], [1.12,.73,-.08], [-1.12,-.66,-.08], [1.12,-.66,.14],
 ]
-export const LIBRARY_FRAME = [[-.70,-.33],[.62,-.33],[.72,-.23],[.72,.33],[-.60,.33],[-.70,.23],[-.70,-.33]] as const
+export const WORKSPACE_CORE: Point = [0,.03,.20]
 
 export function libraryTilePoint(index:number,u:number,v:number,depth=0):Point {
   const [x,y,z]=LIBRARY_TILES[index]
-  return [x+u+v*.09,y+v+u*.095,z+u*.36-v*.23+depth]
+  return [x+u+v*.10,y+v+u*.075,z+u*.30-v*.24+depth]
 }
+export const WORKSPACE_LINKS = SOURCE_IDS.map((category,index)=>({
+  category, from:libraryTilePoint(index,index%2===0?.37:-.37,0), to:WORKSPACE_CORE,
+}))
 export const CURATED: Point = [.70,.03,.22]
 export const MEMORY_ITEM: Point = [1.49,-.59,.32]
 export const MODELS: readonly Point[] = [[1.71,.80,.09], [1.85,.27,.03], [1.85,-.28,-.03], [1.71,-.82,-.09]]
@@ -101,23 +103,19 @@ function place(local: Point, center: Point, stretch: Point): Point {
   return [center[0] + local[0] * stretch[0], center[1] + local[1] * stretch[1], center[2] + local[2] * stretch[2]]
 }
 
-function libraryParticle(index:number,radius:number,sweep:number,latitude:number,phase:number,mark:number):Point {
-  const jitter=(latitude-.5)*.029
-  const depth=(mark-.5)*.098
-  if(radius<.15){
-    const distance=sweep*(LIBRARY_FRAME.length-1)
-    const side=Math.floor(distance)
-    const [u0,v0]=LIBRARY_FRAME[side], [u1,v1]=LIBRARY_FRAME[side+1]
-    const t=distance-side
-    return libraryTilePoint(index,u0+(u1-u0)*t+jitter,v0+(v1-v0)*t+jitter,depth*.45)
-  }
+function libraryParticle(index:number,local:Point,radius:number,sweep:number,latitude:number,phase:number,mark:number):Point {
+  // Keep the soft edges and depth of the connected cloud around each source shape.
+  if(radius<.20)return place(local,LIBRARY_TILES[index],[1.08,.54,.73])
+  const jitter=(latitude-.5)*.041
+  const depth=(mark-.5)*.18
   const row=Math.floor(phase*5)
   switch(index){
     case 0:
       return libraryTilePoint(index,-.54+sweep*[.97,.78,1.01,.63,.84][row],.22-row*.105+jitter,depth)
     case 1: {
-      const u=(Math.floor(sweep*46)/45-.5)*1.14+jitter*.25
-      const envelope=.025+.205*Math.pow(Math.sin(sweep*14.2)*Math.sin(sweep*28.6),2)
+      const sample=Math.floor(sweep*28)/27
+      const u=(sample-.5)*1.22+jitter*.28
+      const envelope=.034+.29*Math.abs(Math.sin(sample*16)*Math.sin(sample*29))
       return libraryTilePoint(index,u,(latitude*2-1)*envelope,depth)
     }
     case 2: {
@@ -199,11 +197,18 @@ export function makeCloud() {
     const clusterCenter = clusters[color].center
     const clusterOffset: Point = [classified[0]-clusterCenter[0], classified[1]-clusterCenter[1], classified[2]-clusterCenter[2]]
     const knowledgeBead = knowledgeBeadsById.get(i)
-    const knowledge = knowledgeBead?.point ?? place(clusterOffset, knowledgeCenters[color], color===2?[.97,.88,1.07]:[1,1,1])
+    const cluster = place(clusterOffset, knowledgeCenters[color], color===2?[.97,.88,1.07]:[1,1,1])
+    const originGroup = SOURCE_IDS[Math.floor((Math.fround(phase)*23%1)*SOURCE_IDS.length)]
+    const separated = color===2
+      ? place(clusterOffset,knowledgeCenters[originGroup],[.79,.79,.78])
+      : cluster
+    const connected = knowledgeBead?.point ?? cluster
     knowledgeBeads[i] = knowledgeBead?.slot ?? 0
-    // Shared particles fill all four tiles. Keep each tile in its own source colour.
-    librarySources[i] = color===2 ? Math.floor(mark*SOURCE_IDS.length) : sourceIndex
-    const library = libraryParticle(librarySources[i],radius,sweep,latitude,phase,mark)
+    // Keep each shared particle's source colour as it moves into the workspace.
+    librarySources[i] = color===2 ? SOURCE_IDS.indexOf(originGroup) : sourceIndex
+    const library = color===2 && mark<.42
+      ? place(local,WORKSPACE_CORE,[.43,.39,.48])
+      : libraryParticle(librarySources[i],local,radius,sweep,latitude,phase,mark)
     const entry = place(local, SOURCE_STACK[color], [.62,.25,.47])
     const tool = color === 2 ? place(local,[.68,.04,-.06],[1.05,.61,.76]) : entry
     const isOriginal = color !== 2 && (phase < .58 || anchor)
@@ -237,7 +242,7 @@ export function makeCloud() {
       graph.set([0,vertexIndex],i*2)
     }
     const close = place(original,[0,0,0],[.97,.96,1])
-    const variants = [original, knowledge, knowledge, library, tool, memory, retained,
+    const variants = [original, separated, connected, library, tool, memory, retained,
       reactive, employee, practice, autonomy, owned, vision, evidence, close]
     variants.forEach((point, pose) => {
       poses[pose].set(point, i * 3)
