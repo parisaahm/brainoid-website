@@ -25,7 +25,7 @@ Serve `dist/` from any static web host with directory indexes. The build include
 - `src/particles/formations.ts` defines the cloud and source groups. The first scroll chapter contains two scenes, followed by chapters showing scattered and connected sources.
 - `src/particles/engine.ts` renders one shared particle world. `src/particles/choreography.ts` defines the opening transitions. `src/particles/fieldwork-scroll.ts` measures the five Fieldwork chapters and synchronizes their entry, progress and exit with native scrolling. Canvas 2D provides a still drawing for reduced motion and WebGL fallback.
 - Chapters pin as the reader scrolls. A Fieldwork panel taller than the available viewport releases into normal document flow so its content and controls stay reachable.
-- How it works stops at four steps when the diagram fits and reduced motion is off. A new wheel gesture or swipe after step 04 opens the next chapter. The focused chapter also responds to the up and down arrow keys.
+- How it works fits the diagram below the header and stops at four steps with wheel, touch, keyboard and native page scrolling. The next forward gesture after step 04 opens the following chapter. Reduced-motion mode presents the same steps with static artwork.
 - The source chapter shows Memory, Notes and Speech captures. After the Timenix case, Workspace Security explains the processing options. The layer walkthrough leads into the comparison at `/#compare-by-layer`, followed by the closing invitations. The script-free reading view includes all five tables.
 
 [Content sources](CONTENT-SOURCES.md) maps the site’s claims to Brainoid’s official product, security, research, availability and pricing pages. Browser review captures are under `qa/product-story/`.

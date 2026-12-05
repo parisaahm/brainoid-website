@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Arrow } from './components'
 import { links } from './content'
 import { SOURCES } from './knowledge'
@@ -294,10 +294,9 @@ export function HowItWorksMap({ step, direction, active }: { step: number; direc
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const [interactive, setInteractive] = useState(false)
-  useEffect(() => {
-    setInteractive(true)
-  }, [])
+  // The static, script-free rendering gets a transcript. The live diagram
+  // needs its fitted layout from the first render so anchors measure it correctly.
+  const interactive = typeof document !== 'undefined'
   return <div className="how-it-map" data-map-step={step+1} data-map-direction={direction===1 ? 'forward' : 'reverse'}
     data-flowing={active || undefined}>
     <div className="how-it-inner">

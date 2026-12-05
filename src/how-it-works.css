@@ -6,12 +6,13 @@
   color: var(--ink, #f1f1ef);
 }
 .how-panel {
+  --how-panel-padding: clamp(8px, 2svh, 24px);
   display: grid;
   align-content: center;
   width: min(100%, 1160px);
   margin-inline: auto;
   box-sizing: border-box;
-  padding: clamp(8px, 2svh, 24px) var(--page, 4vw);
+  padding: var(--how-panel-padding) var(--page, 4vw);
 }
 .how-chapter[data-pinned] {
   min-height: calc(100svh - var(--header, 73px) + var(--scroll-step-travel));
@@ -37,5 +38,32 @@
   }
 }
 @media (max-width: 600px) {
-  .how-panel { padding-block: 5px; padding-inline: max(10px, 3vw); }
+  .how-panel { --how-panel-padding: 5px; padding-inline: max(10px, 3vw); }
+}
+
+/* Reserve room for the actual heading and caption before fitting the diagram. */
+.how-it-inner:not(:has(.how-it-transcript)) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-block-size: max(220px, calc(100svh - var(--header, 73px) - 2 * var(--how-panel-padding)));
+}
+.how-it-inner:not(:has(.how-it-transcript)) .how-it-figure {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
+}
+.how-it-inner:not(:has(.how-it-transcript)) .how-it-figure > .how-it-diagram {
+  align-self: stretch;
+  min-block-size: 0;
+  aspect-ratio: 1040 / 477;
+}
+.how-it-inner:not(:has(.how-it-transcript)) .how-it-figure .how-it-graphic {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+@container how-map (max-width: 700px) {
+  .how-it-inner:not(:has(.how-it-transcript)) .how-it-figure > .how-it-diagram {
+    aspect-ratio: 370 / 454;
+  }
 }

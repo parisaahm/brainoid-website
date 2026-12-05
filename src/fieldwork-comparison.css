@@ -135,12 +135,7 @@ noscript .fw-compare { padding-inline: 0; }
   grid-area: controls; display: flex; align-items: center; gap: 5px; min-width: 0;
 }
 .fw-layer-controls .fw-layer-range { margin-right: auto; color: var(--fw-secondary); font: 400 .75rem/1.4 var(--mono, monospace); }
-.fw-layer-controls a { margin-right: .75rem; color: var(--fw-secondary); font-size: .8125rem; }
-.fw-layer-controls button {
-  display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
-  background: transparent; border: 1px solid var(--fw-rule); color: inherit; cursor: pointer;
-}
-.fw-layer-controls button:disabled { opacity: .35; cursor: default; }
+.fw-layer-controls a { padding-block: .35rem; color: var(--fw-secondary); font-size: .8125rem; }
 @media (prefers-reduced-motion: no-preference) {
   .fw-layer-stage { --comparison-rise: 6px; }
   .fw-layer-stage[data-direction="backward"] { --comparison-rise: -6px; }
@@ -164,7 +159,6 @@ noscript .fw-compare { padding-inline: 0; }
   .fw-layer-stage[data-pinned] .fw-matrix h3 { font-size: 1.4rem; }
   .fw-layer-stage[data-pinned] .fw-matrix-summary { font-size: .875rem; line-height: 1.4; }
   .fw-layer-stage[data-pinned] .fw-compare-table { margin-top: .6rem; }
-  .fw-layer-controls button { width: 44px; height: 44px; }
 }
 @media print {
   .fw-compare { padding: 0; background: white; color: black; }

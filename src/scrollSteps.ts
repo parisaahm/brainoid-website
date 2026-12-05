@@ -10,7 +10,6 @@ export function mountScrollSteps(
   onStep: (index: number) => void, options: ScrollOptions = {},
 ) {
   const documentScroll = options.input === 'document'
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const readingCaption = documentScroll ? panel.querySelector('figcaption') : null
   let last = 0
   let pinned = false
@@ -26,6 +25,11 @@ export function mountScrollSteps(
   let documentGestureHandled = false
   let near = false
   let manualReading: { y: number; beat: number } | null = null
+  let previousY = window.scrollY
+  let nativeDirection = 0
+  let nativeStepAt = -Infinity
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  let explicitNavigation = Boolean(location.hash) || navigation?.type === 'back_forward' || navigation?.type === 'reload'
 
   function show(index: number) {
     if (selected === index) return
@@ -37,7 +41,7 @@ export function mountScrollSteps(
     if (last < 0 || (!pinned && !documentScroll)) return
     const beat = !pinned && manualReading
       ? manualReading.beat + (scrollY - manualReading.y) / stride
-      : position() / stride
+      : (position() + (documentScroll && pinned ? 1 : 0)) / stride
     show(Math.max(0, Math.min(last, documentScroll ? Math.floor(beat) : Math.round(beat))))
     options.onProgress?.(last > 0 ? Math.max(0, Math.min(1, beat / last)) : 1)
   }
@@ -62,7 +66,7 @@ export function mountScrollSteps(
     }
     const usableHeight = Math.max(1, innerHeight - offset)
     const wasPinned = pinned
-    pinned = last >= 0 && !(documentScroll && reducedMotion.matches) && panel.offsetHeight <= usableHeight + 2
+    pinned = last >= 0 && panel.offsetHeight <= usableHeight + 2
     stage.toggleAttribute('data-pinned', pinned)
     if (pinned !== wasPinned) manualReading = null
     if (documentScroll && !pinned && last >= 0) {
@@ -75,6 +79,7 @@ export function mountScrollSteps(
     }
     if (pinned || (documentScroll && last >= 0)) update()
     else { selected = -1; onStep(0) }
+    previousY = window.scrollY
   }
   function navigate(index: number) {
     if (index < 0 || index > last) return
@@ -88,7 +93,7 @@ export function mountScrollSteps(
       return
     }
     const start = scrollY - position()
-    const top = documentScroll ? Math.ceil(start + Math.min(last, index + .2) * stride) : start + index * stride
+    const top = Math.round(start + index * stride)
     window.scrollTo({ top, behavior: 'instant' })
     if (!documentScroll) show(index)
   }
@@ -96,30 +101,58 @@ export function mountScrollSteps(
     return pinned && position() >= -2 && position() <= last * stride + 2 &&
       selected + direction >= 0 && selected + direction <= last
   }
-  function documentStop(direction: number, distance: number) {
+  function documentStop(direction: number, distance: number, at = position()) {
     if (!pinned) return
-    const at = position()
     const end = last * stride
     // Stop at the chapter boundary even when the incoming delta would cross
     // multiple steps before the next scroll event.
     if (at < -1) return direction > 0 && at + distance >= -1 ? 0 : undefined
     if (at > end + 2) return direction < 0 && at - distance <= end + 2 ? last : undefined
 
-    update()
-    const next = selected + direction
+    const current = Math.max(0, Math.min(last, Math.floor((at + 1) / stride)))
+    const next = current + direction
     if (next >= 0 && next <= last) return next
     if (direction > 0 && options.nextSection) return 'exit'
   }
-  function followStop(stop: number | 'exit', moveFocus = false) {
+  function followStop(stop: number | 'exit', direction: number, moveFocus = false) {
     if (stop === 'exit') {
       if (moveFocus) options.nextSection?.focus({ preventScroll: true })
       options.nextSection?.scrollIntoView({ block: 'start', behavior: 'instant' })
     } else navigate(stop)
+    previousY = window.scrollY
+    nativeStepAt = performance.now()
+    nativeDirection = direction
+  }
+  function allowNavigation() { explicitNavigation = true; nativeStepAt = -Infinity }
+  function resumeReading() { explicitNavigation = false }
+  function linkClick(event: MouseEvent) {
+    if (event.target instanceof Element && event.target.closest('a[href]')) allowNavigation()
+  }
+  // Native pans, inertial scrolling and embedded browsers can move the
+  // document without sending a cancelable wheel or touch event.
+  function documentMoved() {
+    const y = window.scrollY
+    const delta = y - previousY
+    const fromY = previousY
+    previousY = y
+    if (!pinned || explicitNavigation || !delta) { schedule(); return }
+    const direction = Math.sign(delta)
+    const now = performance.now()
+    if (direction === nativeDirection && now - nativeStepAt < 160) {
+      window.scrollTo({ top: fromY, behavior: 'instant' })
+      previousY = window.scrollY
+      nativeStepAt = now
+      return
+    }
+    const stop = documentStop(direction, Math.abs(delta), position() - delta)
+    if (stop !== undefined) followStop(stop, direction)
+    schedule()
   }
   function isInsideDialog(target: EventTarget | null) {
     return target instanceof Element && target.closest('dialog[open]') !== null
   }
   function documentWheel(event: WheelEvent) {
+    resumeReading()
     if (!pinned || event.ctrlKey || !event.cancelable || !event.deltaY ||
       Math.abs(event.deltaX) > Math.abs(event.deltaY) || isInsideDialog(event.target)) return
 
@@ -142,15 +175,21 @@ export function mountScrollSteps(
     wheelDistance += distance
     if (stop !== selected && wheelDistance < 8) return
     documentGestureHandled = true
-    followStop(stop)
+    followStop(stop, direction)
   }
   function documentKey(event: KeyboardEvent) {
-    if (event.target !== stage || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    const direction = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    if (['Home', 'End', 'Tab'].includes(event.key)) { allowNavigation(); return }
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isInsideDialog(event.target)) return
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
+    const pageKey = event.key === 'PageDown' || event.key === 'PageUp' || event.key === ' '
+    const direction = pageKey ? (event.key === 'PageUp' || event.shiftKey ? -1 : 1) :
+      event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (!direction) return
+    resumeReading()
     let stop: number | 'exit' | undefined
-    if (pinned) stop = documentStop(direction, 0)
+    if (pinned) stop = documentStop(direction, pageKey ? innerHeight * .875 : 40)
     else {
+      if (event.target !== stage) return
       const { top, bottom } = panel.getBoundingClientRect()
       if (top >= innerHeight || bottom <= offset) return
       const next = selected + direction
@@ -159,7 +198,7 @@ export function mountScrollSteps(
     }
     if (stop === undefined) return
     event.preventDefault()
-    if (!event.repeat) followStop(stop, true)
+    if (!event.repeat) followStop(stop, direction, true)
   }
   function wheel(event: WheelEvent) {
     if (event.ctrlKey || !event.cancelable || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
@@ -207,7 +246,7 @@ export function mountScrollSteps(
     event.preventDefault()
     if (Math.abs(dy) < 25) return
     touchHandled = true
-    followStop(stop)
+    followStop(stop, direction)
   }
   const visible = new IntersectionObserver(([entry]) => {
     panel.toggleAttribute('data-in-view', entry.isIntersecting)
@@ -227,25 +266,36 @@ export function mountScrollSteps(
   })
   nearby.observe(stage)
   if (documentScroll) {
-    reducedMotion.addEventListener('change', measure)
     window.addEventListener('wheel', documentWheel, { passive: false })
-    stage.addEventListener('keydown', documentKey)
+    window.addEventListener('keydown', documentKey)
+    window.addEventListener('click', linkClick, true)
+    window.addEventListener('focusin', allowNavigation)
+    window.addEventListener('hashchange', allowNavigation)
+    window.addEventListener('popstate', allowNavigation)
+    window.addEventListener('touchstart', resumeReading, { passive: true })
+    window.addEventListener('scrollend', resumeReading)
   }
   stage.addEventListener('touchstart', touchStart, { passive: true })
   stage.addEventListener('touchmove', touchMove, { passive: false })
-  window.addEventListener('scroll', schedule, { passive: true })
+  const onScroll = documentScroll ? documentMoved : schedule
+  window.addEventListener('scroll', onScroll, { passive: true })
   window.addEventListener('resize', measure)
   measure()
   function dispose() {
     cancelAnimationFrame(frame)
     observer.disconnect()
     visible.disconnect()
-    reducedMotion.removeEventListener('change', measure)
     nearby.disconnect()
     stage.removeEventListener('touchstart', touchStart)
     stage.removeEventListener('touchmove', touchMove)
-    stage.removeEventListener('keydown', documentKey)
-    window.removeEventListener('scroll', schedule)
+    window.removeEventListener('keydown', documentKey)
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('click', linkClick, true)
+    window.removeEventListener('focusin', allowNavigation)
+    window.removeEventListener('hashchange', allowNavigation)
+    window.removeEventListener('popstate', allowNavigation)
+    window.removeEventListener('touchstart', resumeReading)
+    window.removeEventListener('scrollend', resumeReading)
     window.removeEventListener('resize', measure)
     window.removeEventListener('wheel', wheel)
     window.removeEventListener('wheel', documentWheel)

@@ -5,7 +5,6 @@ type Stop = { group: number; first: number; last: number }
 
 export function LayerComparisonStory({ children }: { children: ReactNode }) {
   const stageRef = useRef<HTMLDivElement>(null)
-  const navigate = useRef<(direction: number) => void>(() => {})
 
   useEffect(() => {
     const stage = stageRef.current!
@@ -17,8 +16,6 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
     const ticks = [...panel.querySelectorAll<HTMLElement>('.fw-layer-progress i')]
     const range = panel.querySelector<HTMLElement>('.fw-layer-range')!
     const status = panel.querySelector<HTMLElement>('.fw-layer-status')!
-    const prev = panel.querySelector<HTMLButtonElement>('[data-advance="-1"]')!
-    const next = panel.querySelector<HTMLButtonElement>('[data-advance="1"]')!
     let stops: Stop[] = []
     let current = 0
     let destroyed = false
@@ -51,11 +48,6 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
       const heading = matrices[stop.group].el.querySelector('h3')!.textContent
       const announcement = heading + (rangeLabel ? '. ' + rangeLabel : '')
       if (status.textContent !== announcement) status.textContent = announcement
-      const focused = document.activeElement
-      prev.disabled = index === 0
-      next.disabled = index === stops.length - 1
-      if (focused === prev && prev.disabled) next.focus({ preventScroll: true })
-      if (focused === next && next.disabled) prev.focus({ preventScroll: true })
     }
 
     function measureStops() {
@@ -96,7 +88,6 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
     }
 
     const controller = mountScrollSteps(stage, panel, measureStops, show)
-    navigate.current = direction => controller.navigate(current + direction)
 
     function alignHash() {
       if (!stage.hasAttribute('data-pinned')) return
@@ -138,7 +129,6 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
       window.removeEventListener('pointerdown', cancelInitial)
       window.removeEventListener('wheel', cancelInitial)
       window.removeEventListener('keydown', cancelInitial)
-      navigate.current = () => {}
     }
   }, [])
 
@@ -149,8 +139,6 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
         <span className="fw-layer-range"/>
         <span className="fw-layer-status visually-hidden" role="status"/>
         <a href="/compare/">Full comparison <span aria-hidden="true">↗</span></a>
-        <button type="button" data-advance="-1" aria-label="Previous comparison step" onClick={() => navigate.current(-1)}>↑</button>
-        <button type="button" data-advance="1" aria-label="Next comparison step" onClick={() => navigate.current(1)}>↓</button>
       </div>
     </div>
   </div>
