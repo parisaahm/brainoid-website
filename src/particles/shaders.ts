@@ -17,6 +17,7 @@ uniform float uLines[5];
 uniform vec2 uGraph;
 uniform float uHeroLights[5];
 uniform float uHeroIntake;
+uniform float uOrbCover;
 uniform vec3 uConnection;
 uniform vec3 uColors[4];
 uniform float uLibraryWeight;
@@ -135,9 +136,10 @@ void main() {
   vColor = mix(vColor,vec3(1.0,.96,.84),light*.90);
   diameter += light*8.0*lens;
   vAlpha = mix(vAlpha,1.0,light);
-  vec3 beadLight = mix(material*1.45,vec3(1.0,.96,.86),.28);
+  float orbRoute = step(.001,uOrbCover);
+  vec3 beadLight = mix(material*1.45,vec3(1.0,.96,.86),.28*(1.0-orbRoute));
   vColor = mix(vColor,beadLight,knowledgeBead);
-  diameter = mix(diameter,(3.9+3.1*lens+seed*.9)*perspective,knowledgeBead);
+  diameter = mix(diameter,(3.9+3.1*lens+seed*.9)*perspective*mix(1.0,.48,orbRoute),knowledgeBead);
   vAlpha = mix(vAlpha,beadOpacity,knowledgeBead);
   if(uGraph.x>0.0){
     float onCycle = 1.0-abs(aGraph.x-1.0);
@@ -151,6 +153,7 @@ void main() {
     diameter = mix(diameter,(.93 + head*.83) * perspective,uGraph.x*edge);
     vAlpha = mix(vAlpha,.43+onCycle*reached*.28+head*.16,uGraph.x*edge);
   }
+  if(type==2) vAlpha *= 1.0-uOrbCover;
   gl_PointSize = diameter*uDpr;
   vSize = gl_PointSize;
   vDepthRadius = diameter / (2.0*uScale*perspective) * .055;

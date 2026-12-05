@@ -5,6 +5,13 @@ type ScrollOptions = {
   onProgress?: (fraction: number) => void
 }
 
+const layoutScroll = 'scroll-layout-adjusted'
+
+export function restoreScrollAfterLayout(stage: HTMLElement, top: number) {
+  window.scrollTo({ top, behavior: 'instant' })
+  stage.dispatchEvent(new Event(layoutScroll))
+}
+
 export function mountScrollSteps(
   stage: HTMLElement, panel: HTMLElement, count: number | (() => number),
   onStep: (index: number) => void, options: ScrollOptions = {},
@@ -129,6 +136,11 @@ export function mountScrollSteps(
   }
   function allowNavigation() { explicitNavigation = true; nativeStepAt = -Infinity }
   function resumeReading() { explicitNavigation = false }
+  function syncLayoutScroll() {
+    previousY = window.scrollY
+    nativeStepAt = -Infinity
+    update()
+  }
   function linkClick(event: MouseEvent) {
     if (event.target instanceof Element && event.target.closest('a[href]')) allowNavigation()
   }
@@ -278,6 +290,7 @@ export function mountScrollSteps(
     window.addEventListener('popstate', allowNavigation)
     window.addEventListener('touchstart', resumeReading, { passive: true })
     window.addEventListener('scrollend', resumeReading)
+    stage.addEventListener(layoutScroll, syncLayoutScroll)
   }
   stage.addEventListener('touchstart', touchStart, { passive: true })
   stage.addEventListener('touchmove', touchMove, { passive: false })
@@ -292,6 +305,7 @@ export function mountScrollSteps(
     nearby.disconnect()
     stage.removeEventListener('touchstart', touchStart)
     stage.removeEventListener('touchmove', touchMove)
+    stage.removeEventListener(layoutScroll, syncLayoutScroll)
     window.removeEventListener('keydown', documentKey)
     window.removeEventListener('scroll', onScroll)
     window.removeEventListener('click', linkClick, true)

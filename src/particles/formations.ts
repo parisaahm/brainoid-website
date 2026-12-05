@@ -23,9 +23,10 @@ const clusters: readonly Cluster[] = [
   ] },
 ]
 export const CLUSTER_CENTERS = clusters.map(({ center }) => center)
+export const CONNECTED_ORB_CENTER: Point = [0,-.03,.29]
 
 const knowledgeCenters: readonly Point[] = [
-  [-1.43,.88,.03], [1.45,.89,.02], [0,-.03,.29], [-1.47,-.88,.12], [1.46,-.90,.14],
+  [-1.43,.88,.03], [1.45,.89,.02], CONNECTED_ORB_CENTER, [-1.47,-.88,.12], [1.46,-.90,.14],
 ]
 
 const linkStops = [.27,.52,.76]

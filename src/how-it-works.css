@@ -35,14 +35,23 @@
   height: 100%;
   pointer-events: none;
 }
-/* Keep the traveling field behind the live diagram labels and above the chapter background. */
+/* Let the travelling field arrive before the diagram labels reach full contrast. */
 .how-chapter[data-handoff] .how-panel { position: relative; z-index: 2; }
 .how-chapter[data-pinned][data-handoff] .how-panel { position: sticky; }
 .how-chapter[data-handoff] .how-it-map { background: transparent; }
+.how-chapter[data-handoff] .how-it-figure > .how-it-diagram :is(.stream-wires, .stream-glints, .stream-nodes) {
+  opacity: clamp(0, calc(4.55 * (var(--how-handoff-phase) - .51)), 1);
+}
+.how-chapter[data-handoff] :is(.how-it-heading, .how-it-source-key, .how-it-footer),
+.how-chapter[data-handoff] .how-it-figure > .how-it-diagram :is(.stream-labels, .stream-application) {
+  opacity: clamp(0, calc(5 * (var(--how-handoff-phase) - .62)), 1);
+}
 .how-chapter[data-handoff] :is(.how-it-heading, .how-it-source-key, .how-it-footer) {
   text-shadow: 0 0 4px var(--bg, #101216), 0 1px 2px var(--bg, #101216);
 }
-.how-chapter[data-handoff] .memory-stream text {
+.how-chapter[data-handoff] .how-it-footer:focus-within,
+.how-chapter[data-handoff]:focus-visible .how-it-heading { opacity: 1; }
+.how-chapter[data-handoff] .how-it-figure > .how-it-diagram text {
   paint-order: stroke;
   stroke: var(--bg, #101216);
   stroke-width: 2px;

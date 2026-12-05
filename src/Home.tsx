@@ -82,7 +82,7 @@ export function Home() {
       </Chapter>
 
       <Chapter index={SCENE.connected}>
-        <Title index={SCENE.connected}>Brainoid connects the pieces.</Title>
+        <Title index={SCENE.connected}>Brainoid connects <span className="connected-phrase">the pieces.</span></Title>
         <p>Add the note and meeting transcript to one workspace. With memory on, ask “What changed?” and Brainoid can answer using both sources.</p>
       </Chapter>
       <FieldworkStory/>

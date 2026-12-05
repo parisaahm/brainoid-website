@@ -1,8 +1,9 @@
 import { SCENE } from '../content'
 import { SOURCES, SOURCE_IDS, groupColor, TOOLS } from '../knowledge'
+import { restoreScrollAfterLayout } from '../scrollSteps'
 import { clamp, connectionReveal, connectionTiming, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
 import {
-  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
+  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CONNECTED_ORB_CENTER, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
   KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, MEMORY_ITEM, MODELS, SOURCE_STACK,
   WORKFLOW, WORKSPACE_LINKS, libraryTilePoint, makeCloud, type Point,
 } from './formations'
@@ -19,10 +20,12 @@ export type StoryView = {
   cycle: { visited:number; closed:boolean }
 }
 type ManualChoice = { chapter: DemoChapter; step: number; option: number; previous: number; startedAt: number; scrollY:number }
+type ConnectedOrbFrame = { cover: number; progress: number; linkEnds: readonly number[] }
 type View = {
   width:number; height:number; cx:number; cy:number; scale:number; yaw:number; pitch:number; dpr:number; compact:boolean
   graphWeight:number; graphProgress:number; productPlot?:ScreenBox
   heroLights:Float32Array
+  orb?:ConnectedOrbFrame
 }
 type ScreenBox = { x:number; y:number; width:number; height:number }
 type HeroLayout = { opening:ScreenBox; centered:ScreenBox }
@@ -36,6 +39,8 @@ const anchorEmphasis = (f:Frame) => {
 }
 const palette = SOURCES.flatMap(({color})=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255))
 const choiceDuration=780
+// The browser rounds native fragment destinations to device pixels.
+const fragmentScrollAllowance=1.5
 const particleBudgets=[COUNT,38000,27000,18000,12000]
 const qualitySampleFrames=45
 const fieldworkCameraById: Record<string, {chapter:number;edge:number;yaw:number}> = {
@@ -61,20 +66,41 @@ function project([x,y,z]:Point,v:View) {
   return [v.cx+x1*v.scale*k,v.cy-(d*y-e*z1)*v.scale*k] as const
 }
 
+function orbRadius(v: View) { return v.scale * .59 }
+
+function connectedOrbFrame(v: View, progress: number, cover: number): ConnectedOrbFrame {
+  const [centerX, centerY] = project(CONNECTED_ORB_CENTER, v)
+  const radius = orbRadius(v)
+  const linkEnds = KNOWLEDGE_LINKS.map(route => {
+    let outside = 0, inside = 1
+    // Stop this existing projected curve where it first enters the sphere.
+    for (let iteration = 0; iteration < 11; iteration++) {
+      const middle = (outside + inside) / 2
+      const [x, y] = project(route.at(middle), v)
+      if ((x - centerX) ** 2 + (y - centerY) ** 2 > radius ** 2) outside = middle
+      else inside = middle
+    }
+    return (outside + inside) / 2
+  })
+  return { cover, progress, linkEnds }
+}
+
 function particlePoses({chapter,next,mix}:Frame){
   // Hold the separated formation up to the start of chapter three.
   const building=chapter===SCENE.connected&&mix===0
   return {from:building?SCENE.anatomy:chapter,to:building||chapter===SCENE.anatomy?chapter:next,building}
 }
 
-function sampleKnowledgeBeads(samples:Float32Array,clock:number,t:number){
+function sampleKnowledgeBeads(samples:Float32Array,clock:number,t:number,orb?:ConnectedOrbFrame){
   KNOWLEDGE_LINKS.forEach((route,index)=>{
-    const reveal=connectionReveal(t,index)
+    const end=orb?.linkEnds[index]??1
+    const reveal=connectionReveal(orb?.progress??t,index)*end
     route.beadIds.forEach((_,i)=>{
       const phase=((clock+index*.31)*.49+i/route.beadIds.length)%1
       const slot=(index*route.beadIds.length+i)*4
-      samples.set(route.at(Math.min(phase,reveal)),slot)
-      samples[slot+3]=ease(phase/.13)*ease((1-phase)/.13)*ease((reveal-phase)/.06)
+      const position=phase*end
+      samples.set(route.at(Math.min(position,reveal)),slot)
+      samples[slot+3]=ease(phase/.13)*ease((1-phase)/.13)*ease((reveal-position)/.06)
     })
   })
 }
@@ -117,6 +143,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   const library=uniform('LibraryWeight')
   const heroLights=uniform('HeroLights[0]'),intake=uniform('HeroIntake')
   const connection=uniform('Connection')
+  const orbCover=uniform('OrbCover')
   const knowledgeBeads=uniform('KnowledgeBeads[0]')
   const anchors=uniform('AnchorEmphasis')
   const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
@@ -144,8 +171,9 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
       const clusterWeight=knowledgeWeight(f)
       const connected=f.chapter===SCENE.connected
       gl.uniform3f(connection,connected?f.t:0,connected?1-f.mix:0,Number(building))
+      gl.uniform1f(orbCover,v.orb?.cover??0)
       if(connected){
-        sampleKnowledgeBeads(knowledgeSamples,clock,f.t)
+        sampleKnowledgeBeads(knowledgeSamples,clock,f.t,v.orb)
         gl.uniform4fv(knowledgeBeads,knowledgeSamples)
       }
       gl.uniform2f(anchors,...anchorEmphasis(f))
@@ -179,10 +207,12 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
     const tileWeight=poseWeight(f,SCENE.library)
     const clusterWeight=knowledgeWeight(f)
     const [sourceMarker,coreMarker]=anchorEmphasis(f)
-    const beadWeight=f.chapter===SCENE.connected?ramp(f.t,.015,.14)*(1-f.mix):0
-    if(beadWeight>0)sampleKnowledgeBeads(knowledgeSamples,.6,f.t)
+    const beadWeight=f.chapter===SCENE.connected?ramp(v.orb?.progress??f.t,.015,.14)*(1-f.mix):0
+    if(beadWeight>0)sampleKnowledgeBeads(knowledgeSamples,.6,f.t,v.orb)
     const drawParticle=(i:number)=>{
       const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
+      const coreOpacity=c===2?1-(v.orb?.cover??0):1
+      if(coreOpacity===0)return
       let p:Point=[lerp(a[k],b[k],f.mix),lerp(a[k+1],b[k+1],f.mix),lerp(a[k+2],b[k+2],f.mix)]
       const knowledgeSource=Math.floor((seed*23%1)*SOURCES.length)
       let flightOpacity=1
@@ -211,7 +241,7 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       const source = sharedSource ? knowledgeSource : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
       const color = SOURCES[source].color
       ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):color
-      const opacity=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*flightOpacity
+      const opacity=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*flightOpacity*coreOpacity
       ctx.globalAlpha=bead>0?lerp(opacity,knowledgeSamples[beadSlot+3],bead):opacity
       const beadEmphasis=mark===1?(c===2?coreMarker:sourceMarker):1
       const grain=.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135))
@@ -220,7 +250,8 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
         ctx.fillStyle=`color-mix(in srgb,${color},#fff6dc ${Math.round(light*83)}%)`
         ctx.globalAlpha=lerp(ctx.globalAlpha,1,light)
       }
-      const radius=(onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),bead))+light*3.6
+      const beadRadius=(2.3+1.2*clamp(v.scale/135))*(v.orb?.cover ? .52 : 1)
+      const radius=(onEdge?(visitedEdge?.72:.53):lerp(grain,beadRadius,bead))+light*3.6
       ctx.beginPath()
       ctx.arc(x,y,radius,0,Math.PI*2)
       ctx.fill()
@@ -244,13 +275,14 @@ function clusterConnections(svg:SVGSVGElement){
   const defs=create('defs')
   const elements=KNOWLEDGE_LINKS.map((route,i)=>{
     const group=create('g'), gradient=create('linearGradient'), halo=create('path'), line=create('path')
+    const sourceColor=groupColor(route.source)
     group.classList.add('cluster-link')
     gradient.id=`cluster-link-color-${i}`
     gradient.setAttribute('gradientUnits','userSpaceOnUse')
     halo.classList.add('cluster-link-halo')
     line.classList.add('cluster-link-line')
     for(const path of [halo,line])path.style.stroke=`url(#${gradient.id})`
-    for(const [n,color] of [groupColor(route.source),'#ded8cd'].entries()){
+    for(const [n,color] of [sourceColor,'#ded8cd'].entries()){
       const stop=create('stop')
       stop.setAttribute('offset',String(n))
       stop.setAttribute('stop-color',color)
@@ -258,15 +290,16 @@ function clusterConnections(svg:SVGSVGElement){
     }
     defs.append(gradient)
     group.append(halo,line)
-    return {route,group,gradient,line,halo}
+    return {route,group,gradient,line,halo,sourceColor,endStop:gradient.lastElementChild!}
   })
   links.replaceChildren(defs,...elements.map(e=>e.group))
   return (f:Frame,v:View,selectedCategory:number)=>{
     const visible=f.chapter===SCENE.connected
     links.style.display=visible?'':'none'
     if(!visible)return
-    elements.forEach(({route,group,gradient,line,halo},index)=>{
-      const progress=connectionReveal(f.t,index)
+    elements.forEach(({route,group,gradient,line,halo,sourceColor,endStop},index)=>{
+      const end=v.orb?.linkEnds[index]??1
+      const progress=connectionReveal(v.orb?.progress??f.t,index)*end
       group.style.display=progress>0?'':'none'
       if(progress<=0)return
       const visiblePoints=route.points.slice(0,Math.ceil(progress*(route.points.length-1)))
@@ -276,7 +309,11 @@ function clusterConnections(svg:SVGSVGElement){
       group.classList.toggle('is-active',route.source===selectedCategory)
       line.setAttribute('d',d)
       halo.setAttribute('d',d)
-      for(const [j,[x,y]] of [points[0],project(route.points[route.points.length-1],v)].entries()){
+      line.style.strokeWidth=v.orb?'1.12':''
+      line.style.strokeOpacity=v.orb?'.82':''
+      halo.style.display=v.orb?'none':''
+      endStop.setAttribute('stop-color',v.orb?sourceColor:'#ded8cd')
+      for(const [j,[x,y]] of [points[0],project(route.at(end),v)].entries()){
         gradient.setAttribute(j?'x2':'x1',String(x))
         gradient.setAttribute(j?'y2':'y1',String(y))
       }
@@ -460,7 +497,8 @@ function overlay(world:HTMLElement){
 export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElement,track:HTMLElement,onView:(v:StoryView)=>void){
   const cloud=makeCloud(),world=canvas.parentElement!
   const drawStill=fallback(stillCanvas,cloud),drawOverlay=overlay(world)
-  const mapHandoff=createMapHandoff(track,cloud)
+  const mapHandoff=createMapHandoff(track)
+  const mapSection=track.querySelector<HTMLElement>('#how-it-works')
   const sections=[...track.querySelectorAll<HTMLElement>('[data-chapter]')]
   const fieldSections=[...track.querySelectorAll<HTMLElement>('.fieldwork-section')].filter(section=>Object.hasOwn(fieldworkCameraById,section.id))
   const fieldworkShots=fieldSections.map(section=>fieldworkCameraById[section.id])
@@ -488,6 +526,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   let tier=0,frames=0,frameTime=0,fastFrames=0,healthySamples=0,fastCadence=false
   let ranges:{start:number;hold:number;end:number}[]=[]
   let headerHeight=0
+  let mapStart=0,drawnScrollY=scrollY,drawnHash=location.hash
   let fieldLayouts:(ScreenBox|null)[]=[]
   let heroLayout:HeroLayout|null=null
   let handoffView:View|null=null
@@ -524,9 +563,25 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   }
   function measure(){
     const nextWidth=document.documentElement.clientWidth,nextHeight=innerHeight
+    const widthChange=Math.abs(nextWidth-width)
+    const rotated=widthChange>=24&&(width>height)!==(nextWidth>nextHeight)
+    const inset=document.querySelector('header')?.getBoundingClientRect().height??0
+    if(mapSection){
+      const nextStart=mapSection.getBoundingClientRect().top+scrollY-inset
+      if((rotated||widthChange>=80)&&!prefers.matches&&mapSection.hasAttribute('data-handoff')&&
+        Math.abs(scrollY-drawnScrollY)<=1&&location.hash===drawnHash){
+        // The flight interval scales with the viewport under the header.
+        const remaining=mapStart-scrollY-fragmentScrollAllowance
+        if(remaining>0){
+          const nextRemaining=remaining*Math.max(1,nextHeight-inset)/Math.max(1,height-headerHeight)
+          restoreScrollAfterLayout(mapSection,Math.floor(nextStart-nextRemaining-fragmentScrollAllowance))
+          drawnScrollY=scrollY
+        }
+      }
+      mapStart=nextStart
+    }
     if(width!==nextWidth||height!==nextHeight)resetFrameSample()
     width=nextWidth;height=nextHeight
-    const inset=document.querySelector('header')?.getBoundingClientRect().height??0
     const boxOf=(node:HTMLElement,panel:HTMLElement):ScreenBox=>{
       const {left,top,width,height}=node.getBoundingClientRect()
       return {x:left+width/2,y:inset+top-panel.getBoundingClientRect().top+height/2,width,height}
@@ -557,8 +612,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     raf=0
     if(!active||document.hidden||!ranges.length)return
     if(!born)born=now
-    // The browser rounds native fragment destinations to device pixels.
-    const scrollPosition=scrollY+1.5
+    drawnScrollY=scrollY;drawnHash=location.hash
+    const scrollPosition=drawnScrollY+fragmentScrollAllowance
     const field=fieldScroll.sample(scrollPosition,height)
     const found=ranges.findIndex(r=>scrollPosition<r.end)
     if(found<0&&!field){
@@ -566,13 +621,15 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const view=handoffView
       // The foreground split can settle on the map's first stop after the
       // background world has finished its Connected chapter.
-      if(view && mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,!prefers.matches,p=>project(p,view)).settling)schedule()
+      if(view && mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,true,p=>project(p,view),
+        prefers.matches,orbRadius(view)).settling)schedule()
       return
     }
     world.classList.remove('outside')
     // Keep the last connected pose as the physical starting point for Fieldwork.
     const chapter=found<0?SCENE.connected:found, range=ranges[chapter]
     const leaving=chapter===SCENE.connected
+    const connected=found===SCENE.connected&&!field
     const compact=phoneLayout.matches
     const f=sceneFrame(chapter,clamp((scrollPosition-range.start)/(range.hold-range.start)),leaving?0:clamp((scrollPosition-range.hold)/(range.end-range.hold)),compact)
     const staticMode=prefers.matches||!engine||lost
@@ -701,8 +758,13 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const key=`${visibleChapter}:${heroAwake}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
     if(key!==state){onView(view);state=key}
     const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
-    if(leaving&&!field)handoffView=v
-    const handoff=mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,leaving&&!prefers.matches,p=>project(p,v))
+    const orbProgress=staticMode?1:f.t
+    if(connected)handoffView=v
+    const handoff=mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,connected,p=>project(p,v),
+      prefers.matches,orbRadius(v),orbProgress)
+    if(connected&&handoff?.replacesCore){
+      v.orb=connectedOrbFrame(v,orbProgress,prefers.matches?1:ramp(orbProgress,.04,.30))
+    }
     let material=f, opacity=1
     const entry=field ? ease(field.entry) : 0
     if(field){
@@ -783,6 +845,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   prefers.addEventListener('change',schedule);document.addEventListener('visibilitychange',onVisibilityChange)
   canvas.addEventListener('webglcontextlost',loss);canvas.addEventListener('webglcontextrestored',restore)
   start();measure()
+  void mapHandoff?.ready.then(schedule,()=>{})
   return { choose(chapter:DemoChapter,option:number){
     const step=demo?.chapter===chapter?demo.step:0
     const previous=demo?.chapter===chapter?demo.option:0
@@ -790,6 +853,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     manual={chapter,step,option,previous,startedAt:performance.now(),scrollY}
     schedule()
   }, dispose(){
+    active=false
     cancelAnimationFrame(raf);engine?.dispose();observer.disconnect();size.disconnect()
     mapHandoff?.dispose()
     removeEventListener('scroll',schedule);removeEventListener('resize',measure);removeEventListener('pointermove',onPointer)
