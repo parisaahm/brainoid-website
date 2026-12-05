@@ -280,7 +280,7 @@ export function MemoryStreamGraphic({ compact, step, active }: { compact: boolea
     <desc id={`${id}-description`}>Brainoid IO holds the connected knowledge library on your Mac and exchanges context with Auto-Memory. Brainoid IO connects directly to an AI Employee. Auto-Memory independently supplies relevant context to the employee, which works in an isolated virtual computer. The four example applications are Email Assistant, 24/7 IT Monitoring, Customer Service and Co-Scientist.</desc>
     <g className="stream-field" aria-hidden="true">
       <g data-node="hub" data-memory-field="" transform={transform(layout.field)}>
-        <image x="-184" y="-164" width="368" height="278" href="/brainoid-memory-field.svg"/>
+        <image x="-184" y="-164" width="368" height="278" href="/brainoid-memory-field.webp"/>
       </g>
     </g>
     <g className="stream-wires" aria-hidden="true">

@@ -35,6 +35,19 @@
   height: 100%;
   pointer-events: none;
 }
+/* Keep the traveling field behind the live diagram labels and above the chapter background. */
+.how-chapter[data-handoff] .how-panel { position: relative; z-index: 2; }
+.how-chapter[data-pinned][data-handoff] .how-panel { position: sticky; }
+.how-chapter[data-handoff] .how-it-map { background: transparent; }
+.how-chapter[data-handoff] :is(.how-it-heading, .how-it-source-key, .how-it-footer) {
+  text-shadow: 0 0 4px var(--bg, #101216), 0 1px 2px var(--bg, #101216);
+}
+.how-chapter[data-handoff] .memory-stream text {
+  paint-order: stroke;
+  stroke: var(--bg, #101216);
+  stroke-width: 2px;
+  stroke-linejoin: round;
+}
 @media (max-width: 600px) {
   .how-panel { --how-panel-padding: 6px; padding-inline: max(12px, 3.9vw); }
 }

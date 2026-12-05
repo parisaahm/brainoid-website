@@ -2,54 +2,58 @@ import { SCENE } from '../content'
 import { SOURCES } from '../knowledge'
 import { clamp, lerp, ramp } from './choreography'
 import { type makeCloud, type Point } from './formations'
+import { memoryLandings, type MemoryLanding } from './memory-field-landings'
 
 type Project = (point: Point) => readonly [number, number]
-type Strand = { departure: Point; arrival: readonly [number, number]; depth: number }
+type Color = readonly [number, number, number]
+type Strand = { departure: Point; arrival: MemoryLanding; targetColor: Color; depth: number }
 const atRest = { opacity: 1, settling: false }
-const tau = Math.PI * 2
-const strandCount = 192
 
-// The memory field SVG uses this folded surface in its own local coordinates.
-function memoryPoint(index: number): Strand['arrival'] {
-  const u = (index * .61803398875 % 1) * tau
-  const v = (index * .75487766625 % 1) * tau
-  const fold = Math.sin(3 * u + v * .49) * .115 + Math.cos(2 * u - v * .87) * .073
-  const band = (.32 + fold) * Math.cos(v)
-  const x = (.68 + band) * Math.cos(u)
-  const y = (.68 + band) * Math.sin(u)
-  const z = (.42 + fold) * Math.sin(v) + .135 * Math.sin(2 * u + .3)
-  const horizontal = .94 * x - .34 * y
-  const along = .34 * x + .94 * y
-  return [horizontal * 153 + z * 40, -along * 77 - z * 130 - horizontal * 36]
+function channels(hex: string): Color {
+  const color = Number.parseInt(hex.slice(1), 16)
+  return [(color >> 16) & 255, (color >> 8) & 255, color & 255]
 }
 
 export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof makeCloud>) {
   const section = track.querySelector<HTMLElement>('#how-it-works')
   if (!section) return null
   const chapter = section
-  const heading = [...chapter.querySelectorAll('.how-it-heading h2, .how-it-heading-actions')]
   const diagrams = [...chapter.querySelectorAll<SVGSVGElement>('.how-it-figure .memory-stream')]
     .map(graphic => ({
       graphic,
       memory: graphic.querySelector<SVGGElement>('[data-memory-field]'),
-      labels: [...heading, ...graphic.querySelectorAll('text')],
     }))
-  const strands: Strand[][] = SOURCES.map(() => [])
+  const surface = diagrams.find(({ memory }) => memory)?.memory?.querySelector('image')
+  if (!surface) return null
+  const texture = new Image()
+  texture.src = surface.href.baseVal
+  const textureBounds = [surface.x.baseVal.value, surface.y.baseVal.value,
+    surface.width.baseVal.value, surface.height.baseVal.value] as const
+
+  const departures: { position: Point; depth: number }[][] = SOURCES.map(() => [])
+  const palette = SOURCES.map(({ color }) => channels(color))
   const pose = cloud.poses[SCENE.connected]
   const sharedCenter = cloud.anchors[SCENE.connected][2]
-  // Points from every color share the same landing surface. Color only batches canvas draws.
-  let sample = 0
-  for (let i = 2; i < cloud.librarySources.length && sample < strandCount; i += 19) {
+  const sourceEdge: Point = [sharedCenter[0] + .74, sharedCenter[1], sharedCenter[2]]
+  const expected = memoryLandings.reduce((sum, points) => sum + points.length, 0)
+  // The original grain keeps its source color as it travels to the corresponding fold.
+  let sampled = 0
+  for (let i = 2; i < cloud.librarySources.length && sampled < expected; i += 19) {
     if (cloud.traits[i * 4] !== 2) continue
     const source = cloud.librarySources[i]
+    const group = departures[source]
+    if (group.length >= memoryLandings[source].length) continue
     const offset = i * 3
-    strands[source].push({
-      departure: [pose[offset], pose[offset + 1], pose[offset + 2]],
-      arrival: memoryPoint(sample),
-      depth: cloud.traits[i * 4 + 2],
-    })
-    sample++
+    group.push({ position: [pose[offset], pose[offset + 1], pose[offset + 2]], depth: cloud.traits[i * 4 + 2] })
+    sampled++
   }
+  const strands: Strand[][] = departures.map((points, source) => {
+    const angle = ({ position: [x, y] }: (typeof points)[number]) => Math.atan2(sharedCenter[1] - y, x - sharedCenter[0])
+    const landings = [...memoryLandings[source]].sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]))
+    return points.sort((a, b) => angle(a) - angle(b)).map(({ position, depth }, i) => ({
+      departure: position, depth, arrival: landings[i], targetColor: channels(landings[i][3]),
+    }))
+  })
 
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
@@ -67,6 +71,7 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
   function clear() {
     if (canvas.hidden) return
     canvas.hidden = true
+    chapter.removeAttribute('data-handoff')
     chapter.style.removeProperty('--how-handoff-source-opacity')
   }
 
@@ -86,7 +91,7 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
         // A wheel tick can reach 01 before the handoff visibly started. Carry the
         // near approach over that jump without pausing or changing scroll input.
         if (approach.crossedAt === undefined || now - approach.crossedAt < 320) {
-          settling = { time: now, from: Math.max(.31, approach.phase) }
+          settling = { time: now, from: Math.max(.48, approach.phase) }
         }
         approach = null
       } else if (approach) {
@@ -114,41 +119,51 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
         canvas.height = pixelHeight
       }
       canvas.hidden = false
+      chapter.toggleAttribute('data-handoff', true)
       ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0)
       ctx.clearRect(0, 0, width, height)
       ctx.save()
-      ctx.beginPath()
-      ctx.rect(0, 0, width, height)
-      for (const label of visible.labels) {
-        const rect = label.getBoundingClientRect()
-        if (!rect.width || !rect.height) continue
-        ctx.rect(rect.left - 3, rect.top - 2, rect.width + 6, rect.height + 4)
-      }
-      ctx.clip('evenodd')
       ctx.lineCap = 'round'
-      const visibility = ramp(phase, .015, .27) * (1 - ramp(phase, .76, 1))
       const [centerX, centerY] = project(sharedCenter)
-      const t = ramp(phase, .08, .9)
+      const t = ramp(phase, .08, .88)
       const arc = Math.sin(Math.PI * t)
       const pivotX = lerp(centerX, target.e, t)
       const lift = Math.min(height * .075, Math.hypot(target.e - centerX, target.f - centerY) * .13)
       const pivotY = lerp(centerY, target.f, t) - lift * arc
-      const axialCompression = 1 - arc * .18
-      const rotation = arc * .18
+      const compression = 1 - arc * .08
+      const rotation = arc * .13
       const cos = Math.cos(rotation)
       const sin = Math.sin(rotation)
+      const textureReady = texture.complete && texture.naturalWidth > 0
+      const volume = ramp(phase, .19, .65)
+      const fieldScale = Math.hypot(target.a, target.b)
+      const visibility = ramp(phase, .035, .29) * (1 - ramp(phase, .62, .92))
+
+      if (textureReady) {
+        // The moving volume becomes the exact SVG placement before the overlay is removed.
+        const [edgeX, edgeY] = project(sourceEdge)
+        const startScale = Math.hypot(edgeX - centerX, edgeY - centerY) / 172
+        ctx.save()
+        ctx.globalAlpha = volume
+        ctx.translate(pivotX, pivotY)
+        ctx.rotate(rotation)
+        ctx.scale(compression, compression)
+        ctx.transform(lerp(startScale, target.a, t), target.b * t, target.c * t, lerp(startScale, target.d, t), 0, 0)
+        ctx.drawImage(texture, ...textureBounds)
+        ctx.restore()
+      }
 
       for (const [source, points] of strands.entries()) {
         const color = SOURCES[source].color
-        ctx.fillStyle = color
         ctx.strokeStyle = color
-        for (const [index, { departure, arrival, depth }] of points.entries()) {
+        const [red, green, blue] = palette[source]
+        for (const [index, { departure, arrival, targetColor, depth }] of points.entries()) {
           const [x, y] = project(departure)
-          const [localX, localY] = arrival
+          const [localX, localY, diameter] = arrival
           const planeX = target.a * localX + target.c * localY
           const planeY = target.b * localX + target.d * localY
-          const offsetX = lerp(x - centerX, planeX, t) * axialCompression
-          const offsetY = lerp(y - centerY, planeY, t) * axialCompression
+          const offsetX = lerp(x - centerX, planeX, t) * compression
+          const offsetY = lerp(y - centerY, planeY, t) * compression
           const px = pivotX + cos * offsetX - sin * offsetY
           const py = pivotY + sin * offsetX + cos * offsetY
           if (index % 4 === 0 && arc > .11) {
@@ -162,16 +177,19 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
             ctx.lineTo(px, py)
             ctx.stroke()
           }
+          const [targetRed, targetGreen, targetBlue] = targetColor
+          ctx.fillStyle = `rgb(${Math.round(lerp(red, targetRed, t))} ${Math.round(lerp(green, targetGreen, t))} ${Math.round(lerp(blue, targetBlue, t))})`
           ctx.globalAlpha = visibility * (.41 + depth * .55)
           ctx.beginPath()
-          ctx.arc(px, py, lerp(.52, 1.55, depth), 0, Math.PI * 2)
+          ctx.arc(px, py, lerp(lerp(.52, 1.55, depth), diameter * fieldScale / 2, t), 0, Math.PI * 2)
           ctx.fill()
         }
       }
       ctx.restore()
-      const memoryOpacity = 1 - ramp(phase, .12, .38) * (1 - ramp(phase, .70, .99))
+      const memoryOpacity = textureReady ? 1 - ramp(phase, .015, .21) : 1
       chapter.style.setProperty('--how-handoff-source-opacity', memoryOpacity.toFixed(3))
-      return { opacity: 1 - ramp(phase, .11, .64), settling: settling !== null }
+      const backgroundOpacity = textureReady ? 1 - volume : 1 - ramp(phase, .27, .88)
+      return { opacity: backgroundOpacity, settling: settling !== null }
     },
     reset() {
       settling = null
