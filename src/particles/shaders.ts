@@ -1,5 +1,5 @@
 import { connectionTiming } from './choreography'
-import { KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, KNOWLEDGE_LINK_RANGE, KNOWLEDGE_LINK_START } from './formations'
+import { CONNECTED_SHELL_BUILD, KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, KNOWLEDGE_LINK_RANGE } from './formations'
 
 export const vertexShader = `#version 300 es
 precision highp float;
@@ -9,6 +9,7 @@ in vec4 aTraits;
 in vec2 aGraph;
 in float aLibrarySource;
 in float aKnowledgeBead;
+in float aShellFinish;
 uniform vec2 uSize, uCenter, uCategory;
 uniform vec4 uRotation;
 uniform float uScale, uDpr, uBlend, uTime;
@@ -31,7 +32,7 @@ out float vSize;
 out float vDepthRadius;
 
 vec3 knowledgePath(int source,float progress){
-  float t=${KNOWLEDGE_LINK_START}+${KNOWLEDGE_LINK_RANGE}*progress;
+  float t=${KNOWLEDGE_LINK_RANGE}*progress;
   float inv=1.0-t;
   int i=source*4;
   return inv*inv*inv*uKnowledgeCurves[i]
@@ -43,7 +44,10 @@ vec3 knowledgePath(int source,float progress){
 void main() {
   int type = int(aTraits.x);
   int source = int(uLibraryWeight>0.0 && uLibraryWeight>=aTraits.z ? aLibrarySource : aTraits.w);
-  vec3 p = mix(aFrom,aTo,uBlend);
+  float shellForm = type==2 ? 0.0 : smoothstep(0.0,${CONNECTED_SHELL_BUILD},uConnection.x);
+  float shell = shellForm*uConnection.y;
+  float poseBlend = type!=2 && uConnection.z>0.0 ? shellForm : uBlend;
+  vec3 p = mix(aFrom,aTo,poseBlend);
   float seed = aTraits.z;
   int knowledgeSource = int(fract(seed*23.0)*4.0);
   if(type==2 && uCategory.x>0.0 && uCategory.x>=seed) source = knowledgeSource;
@@ -119,8 +123,11 @@ void main() {
   float emphasis = mix(1.0,mix(.86,1.14,selected),step(0.0,uCategory.y)*uCategory.x);
   exposure = mix(exposure,clusterLight,uCategory.x)*emphasis;
   exposure *= 1.0 + uCategory.x*(type==2 ? .17 : .10);
+  float shellExposure = (.29+.95*aShellFinish+seed*.11)*mix(.83,1.16,front)*emphasis;
+  exposure = mix(exposure,shellExposure,shell);
   const vec3 mineralTint[4] = vec3[4](vec3(1.0,.71,.36),vec3(.32,.78,.92),vec3(1.0,.53,.49),vec3(.59,.61,.93));
   float tint = clamp(.15 + seed*.31 + p.y*.08,0.0,.48);
+  tint = mix(tint,.10+.16*seed,shell);
   vec3 material = mix(uColors[source],mineralTint[source],tint);
   float beadEmphasis = mix(1.0,type==2 ? uAnchorEmphasis.y : uAnchorEmphasis.x,anchor);
   vColor = material * mix(exposure,1.24,anchor*beadEmphasis);
@@ -132,6 +139,8 @@ void main() {
   diameter += join*1.10;
   diameter = mix(diameter,max(diameter,2.7),intakePresence);
   vAlpha = (.54+front*.34+seed*.10) * (1.0-streamFade)*flightOpacity;
+  diameter *= mix(1.0,.48+.45*aShellFinish,shell);
+  vAlpha *= mix(1.0,.44+.56*aShellFinish,shell);
   float light = anchor*uHeroLights[type];
   vColor = mix(vColor,vec3(1.0,.96,.84),light*.90);
   diameter += light*8.0*lens;

@@ -3,7 +3,7 @@ import { SOURCES, SOURCE_IDS, groupColor, TOOLS } from '../knowledge'
 import { restoreScrollAfterLayout } from '../scrollSteps'
 import { clamp, connectionReveal, connectionTiming, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
 import {
-  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CONNECTED_ORB_CENTER, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
+  ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CONNECTED_ORB_CENTER, CONNECTED_SHELL_BUILD, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
   KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, MEMORY_ITEM, MODELS, SOURCE_STACK,
   WORKFLOW, WORKSPACE_LINKS, libraryTilePoint, makeCloud, type Point,
 } from './formations'
@@ -121,7 +121,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   gl.useProgram(program)
   const vao=gl.createVertexArray()
   gl.bindVertexArray(vao)
-  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.knowledgeBeads].map(array=>{
+  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.knowledgeBeads,cloud.shellFinish].map(array=>{
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
     gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);return buffer
   })
@@ -134,6 +134,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   attr('aGraph',cloud.poses.length+1,2)
   attr('aLibrarySource',cloud.poses.length+2,1)
   attr('aKnowledgeBead',cloud.poses.length+3,1)
+  attr('aShellFinish',cloud.poses.length+4,1)
   const uniform=(name:string)=>gl.getUniformLocation(program,'u'+name)
   const size=uniform('Size'),center=uniform('Center'),rotation=uniform('Rotation'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
   const blend=uniform('Blend'),time=uniform('Time')
@@ -195,6 +196,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
 function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
   const ctx=canvas.getContext('2d')
   const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
+  const rimColors=SOURCES.map(({color})=>`color-mix(in srgb,${color},white 11%)`)
   return (f:Frame,v:View,flows:Stream[])=>{
     if(!ctx)return
     const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
@@ -206,6 +208,8 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
     const tileWeight=poseWeight(f,SCENE.library)
     const clusterWeight=knowledgeWeight(f)
+    const shellProgress=ramp(v.orb?.progress??f.t,0,CONNECTED_SHELL_BUILD)
+    const shellWeight=f.chapter===SCENE.connected?shellProgress*(1-f.mix):0
     const [sourceMarker,coreMarker]=anchorEmphasis(f)
     const beadWeight=f.chapter===SCENE.connected?ramp(v.orb?.progress??f.t,.015,.14)*(1-f.mix):0
     if(beadWeight>0)sampleKnowledgeBeads(knowledgeSamples,.6,f.t,v.orb)
@@ -213,7 +217,9 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
       const coreOpacity=c===2?1-(v.orb?.cover??0):1
       if(coreOpacity===0)return
-      let p:Point=[lerp(a[k],b[k],f.mix),lerp(a[k+1],b[k+1],f.mix),lerp(a[k+2],b[k+2],f.mix)]
+      const mix=c!==2&&building?shellProgress:f.mix
+      const shell=c===2?0:shellWeight, finish=cloud.shellFinish[i]
+      let p:Point=[lerp(a[k],b[k],mix),lerp(a[k+1],b[k+1],mix),lerp(a[k+2],b[k+2],mix)]
       const knowledgeSource=Math.floor((seed*23%1)*SOURCES.length)
       let flightOpacity=1
       if(c===2&&building){
@@ -240,11 +246,11 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       const sharedSource = c===2 && clusterWeight>0 && clusterWeight>=seed
       const source = sharedSource ? knowledgeSource : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
       const color = SOURCES[source].color
-      ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):color
-      const opacity=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*flightOpacity*coreOpacity
+      ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):shell*finish>.72?rimColors[source]:color
+      const opacity=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*flightOpacity*coreOpacity*lerp(1,.40+.60*finish,shell)
       ctx.globalAlpha=bead>0?lerp(opacity,knowledgeSamples[beadSlot+3],bead):opacity
       const beadEmphasis=mark===1?(c===2?coreMarker:sourceMarker):1
-      const grain=.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135))
+      const grain=(.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135)))*lerp(1,.48+.44*finish,shell)
       const light=mark===1?v.heroLights[c]:0
       if(light>0){
         ctx.fillStyle=`color-mix(in srgb,${color},#fff6dc ${Math.round(light*83)}%)`
@@ -282,10 +288,11 @@ function clusterConnections(svg:SVGSVGElement){
     halo.classList.add('cluster-link-halo')
     line.classList.add('cluster-link-line')
     for(const path of [halo,line])path.style.stroke=`url(#${gradient.id})`
-    for(const [n,color] of [sourceColor,'#ded8cd'].entries()){
+    for(const [offset,color,opacity] of [[0,sourceColor,.14],[.19,sourceColor,1],[1,'#ded8cd',1]] as const){
       const stop=create('stop')
-      stop.setAttribute('offset',String(n))
+      stop.setAttribute('offset',String(offset))
       stop.setAttribute('stop-color',color)
+      stop.setAttribute('stop-opacity',String(opacity))
       gradient.append(stop)
     }
     defs.append(gradient)
@@ -334,6 +341,9 @@ function overlay(world:HTMLElement){
     const notes:Note[]=[],traces:Trace[]=[]
     const anchored=(c:number)=>blendPoint(cloud.anchors[f.chapter][c],cloud.anchors[f.next][c],f.mix)
     const mobile=v.compact
+    const connecting=f.chapter===SCENE.connected
+    const shellBuild=connecting?ramp(v.orb?.progress??f.t,0,CONNECTED_SHELL_BUILD):0
+    const shellWeight=shellBuild*(1-f.mix)
     const note=(text:string,at:Point,dx=0,dy=0,accent?:string,swatch?:string)=>notes.push({text,at,dx,dy,accent,swatch})
     const shape=(at:Point,model:number,signal:number,alpha=1,w=.39,h=.23)=>{
       const [x,y,z]=at,cut=[.04,.12,.18,.08][model]
@@ -359,7 +369,11 @@ function overlay(world:HTMLElement){
         const side=i%2===0?-1:1
         const row=i<2?-1:1
         const halfLabel=labelHalfWidth(name,mobile)
-        note(name,anchored(group),side*(halfLabel+v.scale*.32),row*v.scale*(mobile?.39:.46),i===selected?color:undefined,color)
+        const anchor=connecting&&f.mix>0?anchored(group)
+          :blendPoint(cloud.anchors[SCENE.anatomy][group],cloud.anchors[SCENE.connected][group],shellBuild)
+        const shellClearance=mobile?(row<0?.54:.76):.49
+        const clearance=lerp(mobile?.39:.46,shellClearance,shellWeight)
+        note(name,anchor,side*(halfLabel+v.scale*.32),row*v.scale*clearance,i===selected?color:undefined,color)
       })
     }
     const option=demo?.option??0
@@ -476,8 +490,12 @@ function overlay(world:HTMLElement){
       line.classList.toggle('hero-leader',callout)
       line.style.display='';pin.style.display=''
       const side=Math.sign(n.dx),baseline=ty+(mobile?8:9)
-      const knee=tx-side*(halfLabel+4),end=tx+side*(halfLabel+2)
-      line.setAttribute('points',callout?`${x},${y} ${knee},${baseline} ${end},${baseline}`:`${x},${y} ${tx},${ty}`)
+      const inside=tx-side*(halfLabel+4),outside=tx+side*(halfLabel+2)
+      // A compact label can span its own shell. Drop the leg near the pin without crossing the shell to reach the underline.
+      const knee=mobile&&callout&&shellWeight>0
+        ?lerp(inside,Math.max(Math.min(inside,outside),Math.min(Math.max(inside,outside),x+side*6)),shellWeight):inside
+      const underline=knee===inside?`${outside},${baseline}`:`${outside},${baseline} ${inside},${baseline}`
+      line.setAttribute('points',callout?`${x},${y} ${knee},${baseline} ${underline}`:`${x},${y} ${tx},${ty}`)
       pin.setAttribute('cx',String(n.swatch?tx-halfLabel-9:x));pin.setAttribute('cy',String(n.swatch?ty:y))
       pin.style.fill=n.swatch??n.accent??''
       pin.setAttribute('r',n.swatch?(mobile?'3':'4'):n.accent?'3':'2')

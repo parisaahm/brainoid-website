@@ -29,15 +29,58 @@ const knowledgeCenters: readonly Point[] = [
   [-1.43,.88,.03], [1.45,.89,.02], CONNECTED_ORB_CENTER, [-1.47,-.88,.12], [1.46,-.90,.14],
 ]
 
+export const CONNECTED_SHELL_BUILD = .30
+
+function sourceShell(group: number, angle: number, radius: number, depth: number, pin: number) {
+  const [x,y,z]=knowledgeCenters[group]
+  const center:Point=[x*.86,CONNECTED_ORB_CENTER[1]+(y-CONNECTED_ORB_CENTER[1])*.86,z]
+  return { center, x: Math.cos(angle), y: Math.sin(angle), radius, depth, pin, contact: group>2 ? .36 : .30 }
+}
+
+const sourceShells = [
+  sourceShell(0,2.37,.85,.57,.26),
+  sourceShell(1,.80,.84,.60,-.26),
+  null,
+  sourceShell(3,3.85,.85,.63,-.30),
+  sourceShell(4,5.48,.82,.64,.32),
+] as const
+
+type SourceShell = NonNullable<(typeof sourceShells)[number]>
+
+function shellPoint(shell: SourceShell, length: number, width: number, face: number): Point {
+  const along=length*.969
+  const rim=Math.sqrt(1-along*along)
+  // The opening bends back out to meet the convex rim at both tapered tips.
+  const hollow=.037+(Math.sqrt(1-.969**2)-.037)*Math.abs(length)**1.68
+  const outward=hollow+width*(rim-hollow)
+  const depth=Math.sqrt(Math.max(0,1-along*along-outward*outward))*face*shell.depth
+  const { center, x, y, radius }=shell
+  return [center[0]+radius*(x*outward-y*along),center[1]+radius*(y*outward+x*along),center[2]+radius*depth]
+}
+
+function shellParticle(shell: SourceShell, local: Point, sweep: number, radial: number, seed: number) {
+  const tangent=local[1]*shell.x-local[0]*shell.y
+  const atOpening=seed>.958
+  const length=.998*Math.sin(Math.max(-1,Math.min(1,tangent))*Math.PI*.5)*(atOpening?.36:1)
+  const width=atOpening ? shell.contact-.115+radial*.21 : 1-(seed/.958)**2.16
+  const face=(atOpening||sweep>.33 ? .92 : -.61)*(.89+radial*.17)
+  const point=shellPoint(shell,length,width,face)
+  // Keep fine grains along the opening and concentrate larger mineral beads on the outer rind.
+  const density=Math.min(1,Math.max(0,(width-.036)/.82))
+  const finish=atOpening ? .32+.12*radial : .20+.80*density*density*(3-2*density)
+  return { point, finish }
+}
+
 const linkStops = [.27,.52,.76]
-export const KNOWLEDGE_LINK_START = .08
-export const KNOWLEDGE_LINK_RANGE = .83
+export const KNOWLEDGE_LINK_RANGE = .91
 export const KNOWLEDGE_LINKS = SOURCE_IDS.map(source => {
-  const [x,y] = knowledgeCenters[source]
+  const shell=sourceShells[source]
+  const [x,y]=shell.center
   const side = Math.sign(x), row = Math.sign(y)
-  const controls: readonly Point[] = [[x*.82,y*.84,.12],[side*.84,y*.55,.23],[side*.92,row*.12,.34],[side*.16,row*.10,.45]]
+  const contact=shellPoint(shell,0,shell.contact,.92)
+  const controls: readonly Point[] = [contact,[side*.98,y*.64,.29],[side*.91,row*.14,.34],[side*.16,row*.10,.45]]
   const at = (progress:number):Point => {
-    const t=KNOWLEDGE_LINK_START+KNOWLEDGE_LINK_RANGE*progress, inv=1-t
+    const t=KNOWLEDGE_LINK_RANGE*progress, inv=1-t
     const [a,b,c,d]=controls
     const axis=(i:0|1|2) => inv**3*a[i]+3*inv**2*t*b[i]+3*inv*t*t*c[i]+t**3*d[i]
     return [axis(0),axis(1),axis(2)]
@@ -141,6 +184,7 @@ export function makeCloud() {
   const traits = new Float32Array(count * 4)
   const librarySources = new Float32Array(count)
   const knowledgeBeads = new Float32Array(count)
+  const shellFinish = new Float32Array(count)
   // The shared renderer binds a graph attribute even for these non-graph poses.
   const graph = new Float32Array(count * 2)
   const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
@@ -173,8 +217,11 @@ export function makeCloud() {
     const separated = color===2
       ? place(clusterOffset,knowledgeCenters[originGroup],[.79,.79,.78])
       : cluster
-    const connected = knowledgeBead?.point ?? cluster
+    const shell = sourceShells[color]
+    const grain = shell ? shellParticle(shell,local,sweep,radius,phase) : null
+    const connected = knowledgeBead?.point ?? (shell && anchor ? shellPoint(shell,shell.pin,.90,.92) : grain?.point ?? cluster)
     knowledgeBeads[i] = knowledgeBead?.slot ?? 0
+    shellFinish[i] = anchor ? 1 : grain?.finish ?? 0
     // Keep each shared particle's source colour as it moves into the workspace.
     librarySources[i] = color===2 ? SOURCE_IDS.indexOf(originGroup) : sourceIndex
     const offset = i * 3
@@ -188,5 +235,5 @@ export function makeCloud() {
     }
     traits.set([color, anchor ? 1 : mark, phase, sourceIndex], i * 4)
   }
-  return { poses, traits, graph, anchors, anchorIds, librarySources, knowledgeBeads }
+  return { poses, traits, graph, anchors, anchorIds, librarySources, knowledgeBeads, shellFinish }
 }
