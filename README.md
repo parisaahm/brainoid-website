@@ -1,6 +1,6 @@
 # Brainoid
 
-A fifteen-chapter scroll experience built with React, TypeScript, Vite and a persistent WebGL2 canvas. It uses the original Brainoid logo, a brand-derived particle palette, IBM Plex Mono and original procedural Web Audio.
+A scroll experience built with React, TypeScript and Vite. After the opening four scenes and the product map, the reader follows a change in a memory topic back to its source. The experimental Timenix case leads into model choice, privacy and the five-layer comparison. The closing scene uses the invitation, Mac requirements and links to alpha access and startup support from [Brainoid’s homepage](https://brainoid.io/#start).
 
 ## Run locally
 
@@ -18,14 +18,14 @@ npm run build
 npm run preview -- --host 127.0.0.1
 ```
 
-Serve `dist/` from any static web host with directory indexes. The build includes the experience and product, research, vision, investor and contact pages. The official illustrative app images load on demand from Brainoid. The site does not require a backend or service credentials.
+Serve `dist/` from any static web host with directory indexes. The build includes the experience and product, research, vision, investor and contact pages. App captures from the supplied final Phase 3 review are bundled in `public/images/fieldwork/`. The site does not require a backend or service credentials.
 
 ## Implementation
 
-- `src/particles/formations.ts` builds stable particle poses and source groups. The closing pose returns to the opening cloud.
-- `choreography.ts` maps the natural scroll position to scene holds, camera moves and GPU morphs. `staging.ts` defines which small particle groups move between workspace tools, memory and processing destinations.
-- `engine.ts` renders one WebGL2 canvas at an adaptive budget and projects annotation leaders into HTML and SVG. Canvas 2D provides a still drawing on scroll or interaction for reduced motion and WebGL fallback.
-- Product controls are keyboard-accessible and replay the illustrated stages. Fieldwork uses fixed content, and the controls run locally in the browser.
-- `src/sound.ts` and `src/sound-palette.ts` handle the continuous score and discrete action cues. Sound starts off, with a toggle on the lower right.
+- `src/particles/formations.ts` defines the cloud and source groups. The first scroll chapter contains two scenes, followed by chapters showing scattered and connected sources.
+- `src/particles/engine.ts` renders one shared particle world. `src/particles/choreography.ts` defines the opening transitions. `src/particles/fieldwork-scroll.ts` measures the five Fieldwork chapters and synchronizes their entry, progress and exit with native scrolling. Canvas 2D provides a still drawing for reduced motion and WebGL fallback.
+- Chapters pin as the reader scrolls. A Fieldwork panel taller than the available viewport releases into normal document flow so its content and controls stay reachable.
+- How it works stops at four steps when the diagram fits and reduced motion is off. A new wheel gesture or swipe after step 04 opens the next chapter. The focused chapter also responds to the up and down arrow keys.
+- The source chapter shows Memory, Notes and Speech captures. After the Timenix case, Workspace Security explains the processing options. The layer walkthrough leads into the comparison at `/#compare-by-layer`, followed by the closing invitations. The script-free reading view includes all five tables.
 
 [Content sources](CONTENT-SOURCES.md) maps the site’s claims to Brainoid’s official product, security, research, availability and pricing pages. Browser review captures are under `qa/product-story/`.

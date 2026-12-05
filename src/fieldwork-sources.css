@@ -1,0 +1,52 @@
+.chapter.fieldwork-sources {
+  --chapter-length: calc(310svh - var(--header));
+}
+
+/* Reserve the longest paragraph's space so a source change cannot move the pin. */
+.fieldwork-source-descriptions {
+  display: grid;
+  max-width: 41ch;
+}
+
+.fieldwork-source-descriptions > p {
+  grid-area: 1 / 1;
+  text-wrap: pretty;
+}
+
+.fieldwork-source-descriptions > p[inert] {
+  visibility: hidden;
+}
+
+.fieldwork-source-followup {
+  display: none;
+  position: relative;
+  top: auto;
+}
+
+.fieldwork-source-followup h3 {
+  margin: 0;
+  font: 400 clamp(28px, 3.3vw, 52px)/1.08 var(--mono);
+  letter-spacing: -.065em;
+}
+
+.fieldwork-sources[data-flow] .fieldwork-source-followup {
+  display: grid;
+}
+
+@media (max-width: 759px) and (min-height: 541px) and (prefers-reduced-motion: no-preference) {
+  /* Changing sources keeps the sticky panel and its scroll intervals in place. */
+  .fieldwork-sources:not([data-flow]) .fieldwork-image-frame {
+    aspect-ratio: 2.2;
+    background: #fff;
+  }
+  .fieldwork-sources:not([data-flow]) :is(.fieldwork-image-frame picture, .fieldwork-image-frame img) {
+    height: 100%;
+    object-fit: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (max-height: 540px) {
+  .fieldwork-sources .fieldwork-source-followup {
+    display: grid;
+  }
+}

@@ -1,0 +1,41 @@
+@import './how-it-works-map.css';
+
+.how-chapter {
+  position: relative;
+  background: var(--bg, #101216);
+  color: var(--ink, #f1f1ef);
+}
+.how-panel {
+  display: grid;
+  align-content: center;
+  width: min(100%, 1160px);
+  margin-inline: auto;
+  box-sizing: border-box;
+  padding: clamp(8px, 2svh, 24px) var(--page, 4vw);
+}
+.how-chapter[data-pinned] {
+  min-height: calc(100svh - var(--header, 73px) + var(--scroll-step-travel));
+}
+.how-chapter[data-pinned] .how-panel {
+  position: sticky;
+  top: var(--header, 73px);
+  min-height: calc(100svh - var(--header, 73px));
+}
+.how-chapter:focus-visible .how-it-heading h2 {
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+.how-it-figure { margin: 0; min-width: 0; }
+.how-it-transcript { max-width: 54ch; font-size: .9rem; }
+.how-it-transcript summary { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.how-it-footer:has(.how-it-transcript) { display: block; }
+.how-it-footer:has(.how-it-transcript) > :not(.how-it-transcript) { display: none; }
+.how-it-transcript[open] p { display: block; min-height: 0; margin-top: .5rem; }
+@container how-map (min-width: 701px) {
+  .how-it-figure > .how-it-diagram {
+    width: min(100%, max(620px, calc((100svh - var(--header, 73px) - 183px) * 2.18)));
+  }
+}
+@media (max-width: 600px) {
+  .how-panel { padding-block: 5px; padding-inline: max(10px, 3vw); }
+}

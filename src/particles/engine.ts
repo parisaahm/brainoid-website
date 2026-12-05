@@ -9,19 +9,22 @@ import {
 import { fragmentShader, vertexShader } from './shaders'
 import { cycleProgress, cycleVertices } from './research-graph'
 import { streams, type Stream } from './staging'
+import { createFieldworkScroll } from './fieldwork-scroll'
+import { createMeetingBackdrop } from './meeting-camera'
 
 export type DemoView = { chapter: DemoChapter; step: number; option: number; ready: boolean; manual: boolean }
 export type StoryView = {
-  chapter: number; demo: DemoView | null
+  chapter: number; heroAwake?: boolean; demo: DemoView | null
   cycle: { visited:number; closed:boolean }
 }
 type ManualChoice = { chapter: DemoChapter; step: number; option: number; previous: number; startedAt: number; scrollY:number }
 type View = {
   width:number; height:number; cx:number; cy:number; scale:number; yaw:number; pitch:number; dpr:number; compact:boolean
-  graphWeight:number; graphProgress:number; productPlot?:ScreenBox; heroLayout?:HeroLayout
+  graphWeight:number; graphProgress:number; productPlot?:ScreenBox
+  heroLights:Float32Array
 }
 type ScreenBox = { x:number; y:number; width:number; height:number }
-type HeroLayout = { cloud:ScreenBox; caption:ScreenBox; stacked:boolean }
+type HeroLayout = { opening:ScreenBox; centered:ScreenBox }
 type Cloud = ReturnType<typeof makeCloud>
 const poseWeight = (f:Frame,chapter:number) => f.chapter===chapter ? 1-f.mix : f.next===chapter ? f.mix : 0
 const knowledgeWeight = (f:Frame) => poseWeight(f,SCENE.anatomy)+poseWeight(f,SCENE.connected)
@@ -34,6 +37,15 @@ const palette = SOURCES.flatMap(({color})=>[1,3,5].map(i=>parseInt(color.slice(i
 const choiceDuration=780
 const particleBudgets=[COUNT,38000,27000,18000,12000]
 const qualitySampleFrames=45
+const fieldworkCameraById: Record<string, {chapter:number;edge:number;yaw:number}> = {
+  brainoid: {chapter:SCENE.library,edge:-.48,yaw:.16},
+  memory: {chapter:SCENE.memory,edge:.48,yaw:.38},
+  practice: {chapter:SCENE.practice,edge:.48,yaw:.82},
+  ownership: {chapter:SCENE.ownership,edge:-.48,yaw:.60},
+  closing: {chapter:SCENE.closing,edge:0,yaw:1.04},
+}
+// Stagger the five original cloud anchors from the warm edge across to the cyan shoulder.
+const heroIgnitions=[.04,.36,.20,.12,.28]
 const heroIntakeDuration=52_000
 const blendPoint = (a:Point,b:Point,t:number):Point => [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)]
 const arcPoint = (from:Point,to:Point,t:number,lift:number):Point => {
@@ -102,7 +114,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   const targets=new Float32Array(20),sources=new Float32Array(20),formats=new Float32Array(5)
   const graph=uniform('Graph')
   const library=uniform('LibraryWeight')
-  const intake=uniform('HeroIntake')
+  const heroLights=uniform('HeroLights[0]'),intake=uniform('HeroIntake')
   const connection=uniform('Connection')
   const knowledgeBeads=uniform('KnowledgeBeads[0]')
   const anchors=uniform('AnchorEmphasis')
@@ -126,7 +138,8 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
       gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
       gl.uniform2f(graph,v.graphWeight,v.graphProgress)
       gl.uniform1f(library,poseWeight(f,SCENE.library))
-      gl.uniform2f(intake,heroIntake,poseWeight(f,SCENE.living))
+      gl.uniform1fv(heroLights,v.heroLights)
+      gl.uniform1f(intake,heroIntake)
       const clusterWeight=knowledgeWeight(f)
       const connected=f.chapter===SCENE.connected
       gl.uniform3f(connection,connected?f.t:0,connected?1-f.mix:0,Number(building))
@@ -201,7 +214,12 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       ctx.globalAlpha=bead>0?lerp(opacity,knowledgeSamples[beadSlot+3],bead):opacity
       const beadEmphasis=mark===1?(c===2?coreMarker:sourceMarker):1
       const grain=.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135))
-      const radius=onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),bead)
+      const light=mark===1?v.heroLights[c]:0
+      if(light>0){
+        ctx.fillStyle=`color-mix(in srgb,${color},#fff6dc ${Math.round(light*83)}%)`
+        ctx.globalAlpha=lerp(ctx.globalAlpha,1,light)
+      }
+      const radius=(onEdge?(visitedEdge?.72:.53):lerp(grain,2.3+1.2*clamp(v.scale/135),bead))+light*3.6
       ctx.beginPath()
       ctx.arc(x,y,radius,0,Math.PI*2)
       ctx.fill()
@@ -272,7 +290,6 @@ function overlay(world:HTMLElement){
   const paths=Array.from(svg.querySelectorAll('path'))
   const leaders=Array.from(svg.querySelectorAll<SVGPolylineElement>('.plot-leaders polyline'))
   const pins=Array.from(svg.querySelectorAll<SVGCircleElement>('circle.anchor-pin'))
-  const heroGuide=svg.querySelector<SVGLineElement>('.hero-cloud-guide')!
   const drawClusterLinks=clusterConnections(svg)
   const noteKey=Array(labels.length).fill('')
   return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,modelBlend:Float32Array,flows:Stream[],selectedCategory:number)=>{
@@ -297,14 +314,6 @@ function overlay(world:HTMLElement){
     const link=(from:Point,to:Point,amount:number,color='#d7dcde',lift=.18)=>{
       if(amount<.009)return
       traces.push({points:Array.from({length:13},(_,i)=>arcPoint(from,to,i/12*amount,lift)),color,opacity:.38+.49*amount,weight:1.25})
-    }
-    heroGuide.style.display=v.heroLayout?'inline':'none'
-    if(v.heroLayout){
-      const {caption,stacked}=v.heroLayout
-      heroGuide.setAttribute('x1',String(stacked?caption.x:v.cx))
-      heroGuide.setAttribute('y1',String(stacked?v.cy:caption.y))
-      heroGuide.setAttribute('x2',String(stacked?caption.x:caption.x-caption.width/2-12))
-      heroGuide.setAttribute('y2',String(stacked?caption.y-caption.height/2-8:caption.y))
     }
     if(f.chapter===SCENE.anatomy||f.chapter===SCENE.connected){
       const selected=demo?.chapter===SCENE.connected?demo.option:-1
@@ -447,26 +456,37 @@ function overlay(world:HTMLElement){
   }
 }
 
-export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElement,track:HTMLElement,onView:(v:StoryView)=>void,onProgress:(f:Frame)=>void){
+export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElement,track:HTMLElement,onView:(v:StoryView)=>void){
   const cloud=makeCloud(),world=canvas.parentElement!
   const drawStill=fallback(stillCanvas,cloud),drawOverlay=overlay(world)
   const sections=[...track.querySelectorAll<HTMLElement>('[data-chapter]')]
+  const fieldSections=[...track.querySelectorAll<HTMLElement>('.fieldwork-section')].filter(section=>Object.hasOwn(fieldworkCameraById,section.id))
+  const fieldworkShots=fieldSections.map(section=>fieldworkCameraById[section.id])
+  const fieldPanels=fieldSections.map(section=>section.querySelector<HTMLElement>('.chapter-panel'))
+  const fieldVisuals=fieldSections.map(section=>section.querySelector<HTMLElement>('.fieldwork-figure, .fieldwork-cloud-window'))
+  const fieldScroll=createFieldworkScroll(fieldSections)
+  const layerSequence=track.querySelector<HTMLElement>('[data-layer-sequence]')
+  const meetingBackdrop=layerSequence && createMeetingBackdrop(layerSequence)
+  const plotLabels=world.querySelector<HTMLElement>('.plot-overlay')!
   const panels=sections.map(section=>section.querySelector<HTMLElement>('.chapter-panel')!)
   const knowledgeWindows=panels.map(panel=>panel.querySelector<HTMLElement>('.knowledge-plot-window'))
   const productWindows=panels.map(panel=>panel.querySelector<HTMLElement>('.product-plot-window'))
   const workspaceButtons=[...track.querySelectorAll<HTMLButtonElement>('.workspace-sources button')]
   const heroCloudSpace=track.querySelector<HTMLElement>('.hero-cloud-space')
-  const heroCaption=track.querySelector<HTMLElement>('.hero-cloud-caption')
+  const heroCenterSpace=track.querySelector<HTMLElement>('.hero-center-space')
   const evidenceSpace=track.querySelector<HTMLElement>('.evidence-plot-window')
   const prefers=matchMedia('(prefers-reduced-motion: reduce)')
   const phoneLayout=matchMedia('(max-width:759px)')
   const modelBlend=new Float32Array(4)
-  const scrollCue=track.querySelector<HTMLElement>('.hero-scroll')
+  const heroPanel=panels[SCENE.living]
+  const heroLights=new Float32Array(heroIgnitions.length)
+  let heroIntake=0
   let engine:ReturnType<typeof webgl>=null
   let width=1,height=1,raf=0,last=0,born=0,active=true,lost=false
-  let heroIntake=0
   let tier=0,frames=0,frameTime=0,fastFrames=0,healthySamples=0,fastCadence=false
   let ranges:{start:number;hold:number;end:number}[]=[]
+  let headerHeight=0
+  let fieldLayouts:(ScreenBox|null)[]=[]
   let heroLayout:HeroLayout|null=null
   let evidenceLayout:ScreenBox|null=null
   let knowledgeLayouts:(ScreenBox|null)[]=[]
@@ -508,11 +528,17 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const {left,top,width,height}=node.getBoundingClientRect()
       return {x:left+width/2,y:inset+top-panel.getBoundingClientRect().top+height/2,width,height}
     }
+    headerHeight=inset
+    meetingBackdrop?.measure(inset)
+    fieldScroll.measure(inset)
+    fieldLayouts=fieldVisuals.map((node,i)=>{
+      const panel=fieldPanels[i]
+      return node && panel ? boxOf(node,panel) : null
+    })
     const evidencePanel=evidenceSpace?.closest<HTMLElement>('.chapter-panel')
     if(evidencePanel&&evidenceSpace)evidenceLayout=boxOf(evidenceSpace,evidencePanel)
-    if(heroCloudSpace&&heroCaption){
-      const cloud=boxOf(heroCloudSpace,panels[SCENE.living]),caption=boxOf(heroCaption,panels[SCENE.living])
-      heroLayout={cloud,caption,stacked:caption.y>cloud.y+cloud.height/2}
+    if(heroCloudSpace&&heroCenterSpace){
+      heroLayout={opening:boxOf(heroCloudSpace,heroPanel),centered:boxOf(heroCenterSpace,heroPanel)}
     }
     knowledgeLayouts=knowledgeWindows.map((plot,i)=>plot?boxOf(plot,panels[i]):null)
     productLayouts=productWindows.map((plot,i)=>plot?boxOf(plot,panels[i]):null)
@@ -529,17 +555,25 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     if(!born)born=now
     // The browser rounds native fragment destinations to device pixels.
     const scrollPosition=scrollY+1.5
+    const field=fieldScroll.sample(scrollPosition,height)
     const found=ranges.findIndex(r=>scrollPosition<r.end)
-    const chapter=found<0?SCENE.closing:found, range=ranges[chapter]
+    if(found<0&&!field){
+      world.classList.add('outside')
+      return
+    }
+    world.classList.remove('outside')
+    // Keep the last connected pose as the physical starting point for Fieldwork.
+    const chapter=found<0?SCENE.connected:found, range=ranges[chapter]
+    const leaving=chapter===SCENE.connected
     const compact=phoneLayout.matches
-    const f=sceneFrame(chapter,clamp((scrollPosition-range.start)/(range.hold-range.start)),chapter===SCENE.closing?0:clamp((scrollPosition-range.hold)/(range.end-range.hold)),compact)
+    const f=sceneFrame(chapter,clamp((scrollPosition-range.start)/(range.hold-range.start)),leaving?0:clamp((scrollPosition-range.hold)/(range.end-range.hold)),compact)
     const staticMode=prefers.matches||!engine||lost
     const mode=staticMode?'static':'webgl'
     if(mode!==renderMode){
       world.dataset.render=mode;canvas.hidden=staticMode;stillCanvas.hidden=!staticMode;renderMode=mode
       resetFrameSample()
     }
-    const scroll=scrollDemo(f)
+    const scroll=field&&field.entry>=1?null:scrollDemo(f)
     if(manual){
       if(manual.chapter!==scroll?.chapter)manual=null
       else if(now-manual.startedAt<choiceDuration){
@@ -553,12 +587,25 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const threshold=chapter===SCENE.models ? .73 : chapter===SCENE.memory&&option===3 ? .81 : .62
     const ready=staticMode||progress>=threshold
     demo=scroll?{chapter:scroll.chapter,step:scroll.step,option,ready,manual:!!manual}:null
-    if(scrollCue)scrollCue.style.opacity=chapter===0 ? String(1-ease((f.t-.18)/.38)) : '0'
-    if(heroCaption)heroCaption.style.opacity=chapter===SCENE.living?String(f.alpha):'0'
+    const hero=poseWeight(f,SCENE.living)
+    const heroAwake=chapter!==SCENE.living||f.t>=.48
+    const question=staticMode?Number(!heroAwake):1-ramp(f.t,.30,.48)
+    const alive=staticMode?Number(heroAwake):ramp(f.t,.46,.64)
+    if(chapter===SCENE.living){
+      heroPanel.style.setProperty('--question-opacity',String(question))
+      heroPanel.style.setProperty('--alive-opacity',String(alive*f.alpha))
+    }
+    for(let i=0;i<heroLights.length;i++){
+      const t=f.t-heroIgnitions[i]
+      heroLights[i]=hero*(prefers.matches?Number(heroAwake)*.65:ramp(t,0,.095)*(1-.48*ramp(t,.11,.27)))
+    }
     const dt=last?Math.min(now-last,90):16.7
-    if(chapter===SCENE.living)heroIntake=staticMode?1:clamp(heroIntake+dt/heroIntakeDuration)
-    else heroIntake=1
-    if(!staticMode&&last)adjustParticleBudget(dt)
+    if(chapter===SCENE.living){
+      if(!heroAwake)heroIntake=0
+      else if(f.t>=.55&&!staticMode)heroIntake=clamp(heroIntake+dt/heroIntakeDuration)
+    }
+    // Native scrolling drives Fieldwork frames; idle time is not a slow GPU frame.
+    if(!staticMode&&last&&(!field||field.entry<1))adjustParticleBudget(dt)
     last=now
     const easeIn=staticMode?1:1-Math.exp(-dt/85)
     yaw=lerp(yaw,targetX*.13,easeIn);pitch=lerp(pitch,targetY*.09,easeIn)
@@ -575,9 +622,10 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const settle=1-ramp(progress,.88,1)
       for(const flow of moving)flow.amount*=settle
     }
-    const hero=poseWeight(f,SCENE.living)
     const clock=(now-born)/1000
     const drift=lerp(Math.sin(clock*.22)*.046,Math.sin(clock*.66)*.085,hero)
+    // A small orbit reads on a touch screen as well as under a mouse.
+    const heroOrbit=hero*lerp(-.10,.16,ramp(f.t,.035,.73))
     const shortAction=compact&&height<=730?lerp(Number(chapter>SCENE.library&&chapter<=SCENE.ownership),Number(f.next>SCENE.library&&f.next<=SCENE.ownership),f.mix):0
     const heightLimit=compact?.102:.181
     const scale=Math.min(width*f.lens,height*heightLimit)*(1-.08*shortAction)
@@ -586,17 +634,18 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const v:View={
       width,height,compact,cx:f.x*width,cy:(f.y-.043*shortAction)*height,
       scale,
-      yaw:staticMode?0:yaw+drift,pitch:f.pitch+(staticMode?0:pitch),
+      yaw:staticMode?0:yaw+drift+heroOrbit,pitch:f.pitch+(staticMode?0:pitch),
       dpr:Math.min(devicePixelRatio||1,compact?1.5:2,Math.max(1,Math.sqrt(4_000_000/(width*height)))),
-      graphWeight,graphProgress,
+      graphWeight,graphProgress,heroLights,
     }
     if(heroLayout&&hero>0){
-      const {cloud:{x,y,width,height},stacked}=heroLayout
-      const lens=Math.min(width*(stacked?.183:.171),height*.32,172)
-      v.cx=lerp(v.cx,stacked?x:x+width*.06,hero)
-      v.cy=lerp(v.cy,stacked?y+Math.min(height*.035,lens*.14):y,hero)
-      v.scale=lerp(v.scale,lens,hero)
-      v.heroLayout=heroLayout
+      const {opening,centered}=heroLayout
+      const travel=staticMode?Number(heroAwake):ramp(f.t,.16,.71)
+      const openingScale=Math.min(opening.width*.18,opening.height*.32,172)
+      const centeredScale=Math.min(centered.width*.18,centered.height*.33,182)
+      v.cx=lerp(v.cx,lerp(opening.x,centered.x,travel),hero)
+      v.cy=lerp(v.cy,lerp(opening.y,centered.y,travel),hero)
+      v.scale=lerp(v.scale,lerp(openingScale,centeredScale,travel),hero)
     }
     const knowledgeFrom=knowledgeLayouts[chapter],knowledgeTo=knowledgeLayouts[f.next]
     const knowledgePlot=knowledgeFrom??knowledgeTo
@@ -639,31 +688,84 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       v.yaw+=(.54+(staticMode?0:graphProgress*.018))*graphWeight
     }
     const cycle={visited:chapter<SCENE.evidence?0:Math.min(cycleVertices.length,Math.floor(graphProgress)+1),closed:graphProgress===cycleVertices.length}
-    const view:StoryView={chapter,cycle,demo}
-    const key=`${chapter}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
+    const visibleChapter=field && field.entry>=.5 ? fieldworkShots[field.index].chapter : chapter
+    const view:StoryView={chapter:visibleChapter,heroAwake,cycle,demo}
+    const key=`${visibleChapter}:${heroAwake}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
     if(key!==state){onView(view);state=key}
-    onProgress(f)
     const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
-    drawOverlay(f,v,demo,cloud,modelBlend,moving,selectedCategory)
-    if(staticMode){drawStill(f,v,moving);return}
-    engine!.draw(f,v,moving,particleBudgets[Math.max(tier,compact?1:0)],clock,selectedCategory,heroIntake)
+    let material=f, opacity=1
+    const entry=field ? ease(field.entry) : 0
+    if(field){
+      const next=Math.min(field.index+1,fieldSections.length-1)
+      const currentCamera=fieldworkCamera(field.index,field.progress)
+      const nextCamera=fieldworkCamera(next,0)
+      const blend=next===field.index?0:ease(field.exit)
+      const destination=(key:keyof typeof currentCamera)=>lerp(currentCamera[key],nextCamera[key],blend)
+      world.style.setProperty('--fieldwork-mask-edge',destination('textEdge').toFixed(1)+'px')
+      world.style.setProperty('--fieldwork-mask-ink',String(1-.96*entry))
+      v.cx=lerp(v.cx,destination('x'),entry)
+      v.cy=lerp(v.cy,destination('y'),entry)
+      v.scale=lerp(v.scale,destination('scale'),entry)
+      v.yaw=lerp(v.yaw,destination('yaw')+(staticMode?0:yaw),entry)
+      v.pitch=lerp(v.pitch,destination('pitch')+(staticMode?0:pitch),entry)
+      opacity=lerp(1,destination('opacity'),entry)*(next===field.index?1-ease(field.exit):1)
+      // Reassemble the same particles into the original cloud as the product comes into view.
+      material={...f,next:SCENE.living,mix:entry,alpha:1-ramp(entry,0,.65)}
+      opacity*=meetingBackdrop?.visibility(scrollY,height) ?? 1
+    }
+    world.classList.toggle('fieldwork-camera',entry>0)
+    const alpha=opacity.toFixed(3)
+    if(world.style.opacity!==alpha)world.style.opacity=alpha
+    plotLabels.hidden=entry>=.65
+    if(opacity===0)return
+    if(!plotLabels.hidden)drawOverlay(material,v,demo,cloud,modelBlend,moving,selectedCategory)
+    const flows=entry>=1?[]:moving
+    if(staticMode){drawStill(material,v,flows);return}
+    const budget=Math.max(tier,compact?1:0,entry>=1?2:0)
+    engine!.draw(material,v,flows,particleBudgets[budget],clock,selectedCategory,lerp(1,heroIntake,hero))
+    // The product views respond to native scroll and pointer movement, then rest for reading.
+    if(entry<1||Math.abs(yaw-targetX*.13)+Math.abs(pitch-targetY*.09)>.0006)schedule()
+  }
+  function fieldworkCamera(index:number,progress:number){
+    const compact=phoneLayout.matches, usable=height-headerHeight
+    const shot=fieldworkShots[index]
+    const openCloud=shot.chapter===SCENE.closing
+    const box=fieldLayouts[index] ?? {x:width*(compact?.5:.75),y:headerHeight+usable*.55,width:width*.48,height:usable*.58}
+    const t=ease(progress)
+    // Screens keep their own pixels; the cloud is visible just beyond their upper or lower edge.
+    const vertical=shot.edge
+    const outerEdge=openCloud ? 0 : box.width*(shot.chapter===SCENE.ownership ? .38 : .20)
+    const x=box.x+outerEdge+(t-.5)*box.width*(compact ? .025 : .06)
+    const y=box.y+vertical*box.height+(t-.5)*Math.min(20,usable*.028)
+    const scale=openCloud
+      ? Math.min(box.width*.19,box.height*.31,172)
+      : Math.min(box.width*.24,usable*(compact ? .12 : .16),150)
+    const opacity=openCloud ? .88 : (compact ? .38 : .46)
+    const textEdge=compact?box.y-box.height/2:box.x-box.width/2
+    return {x,y,textEdge,scale:scale*(1+.045*t),yaw:shot.yaw+t*.12,pitch:.13-vertical*.13,opacity}
+  }
+  function onPointer(event:PointerEvent){
+    if(event.pointerType!=='mouse'||prefers.matches)return
+    targetX=event.clientX/width*2-1;targetY=1-event.clientY/height*2
     schedule()
   }
-  function onPointer(event:PointerEvent){if(event.pointerType==='mouse'){targetX=event.clientX/width*2-1;targetY=1-event.clientY/height*2}}
   function onVisibilityChange(){resetFrameSample();schedule()}
   const observer=new IntersectionObserver(([e])=>{
-    active=e.isIntersecting;world.classList.toggle('outside',!active)
+    active=e.isIntersecting
     if(active)onVisibilityChange()
+    else world.classList.add('outside')
   })
   const size=new ResizeObserver(measure)
   function loss(e:Event){e.preventDefault();lost=true;schedule()}
   function restore(){lost=false;start();schedule()}
   observer.observe(track);size.observe(track)
-  for(const panel of panels)size.observe(panel)
+  for(const panel of [...panels,...fieldPanels])if(panel)size.observe(panel)
+  for(const node of fieldVisuals)if(node)size.observe(node)
+  if(layerSequence)size.observe(layerSequence)
   for(const plot of knowledgeWindows)if(plot)size.observe(plot)
   for(const plot of productWindows)if(plot)size.observe(plot)
   if(heroCloudSpace)size.observe(heroCloudSpace)
-  if(heroCaption)size.observe(heroCaption)
+  if(heroCenterSpace)size.observe(heroCenterSpace)
   if(evidenceSpace)size.observe(evidenceSpace)
   addEventListener('scroll',schedule,{passive:true});addEventListener('resize',measure);addEventListener('pointermove',onPointer,{passive:true})
   prefers.addEventListener('change',schedule);document.addEventListener('visibilitychange',onVisibilityChange)

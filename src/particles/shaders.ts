@@ -15,7 +15,8 @@ uniform float uScale, uDpr, uBlend, uTime;
 uniform vec4 uStreams[5], uOrigins[5];
 uniform float uLines[5];
 uniform vec2 uGraph;
-uniform vec2 uHeroIntake;
+uniform float uHeroLights[5];
+uniform float uHeroIntake;
 uniform vec3 uConnection;
 uniform vec3 uColors[4];
 uniform float uLibraryWeight;
@@ -95,22 +96,18 @@ void main() {
   float perspective = 6.5/(6.5-p.z);
   vec2 xy = p.xy*uScale*perspective + uCenter;
   float intakePresence = 0.0;
-  if(uHeroIntake.y>0.0 && uHeroIntake.x<1.0 && aTraits.y<.92 && fract(seed*37.0+aTraits.y*19.0)<.0065){
-    // Let the first few grains cross the edge by the time the hero is first drawn.
+  if(uHeroIntake<1.0 && aTraits.y<.92 && fract(seed*37.0+aTraits.y*19.0)<.0065){
+    // Reserve a few original grains offscreen until the second question draws them in.
     float stagger = fract(seed*23.0+aTraits.y*41.0);
-    float departure = .76*mix(stagger,stagger*stagger,.52);
-    float intakeTime = mix(1.0,uHeroIntake.x+.022,uHeroIntake.y);
-    float progress = clamp((intakeTime-departure)/(.155+seed*.075),0.0,1.0);
-    if(progress<1.0){
-      float side = source==0 || source==2 ? -1.0 : 1.0;
-      float band = source<2 ? 1.0 : -1.0;
-      // Start outside the projected viewport and ease into the resting position.
-      vec2 start = vec2(side*(uSize.x*.506+5.0+seed*9.0),uCenter.y+uScale*(band*.74+(seed-.5)*.72));
-      vec2 bend = mix(start,xy,.48)+vec2(0.0,band*uScale*.32);
-      float travel = progress*(1.0+progress*(1.0-progress));
-      xy = mix(mix(start,bend,travel),mix(bend,xy,travel),travel);
-      intakePresence = 1.0-smoothstep(.18,.75,progress);
-    }
+    float departure = .72*mix(stagger,stagger*stagger,.52);
+    float progress = clamp((uHeroIntake-departure)/(.20+seed*.07),0.0,1.0);
+    float side = source==0 || source==2 ? -1.0 : 1.0;
+    float band = source<2 ? 1.0 : -1.0;
+    vec2 start = vec2(side*(uSize.x*.506+5.0+seed*9.0),uCenter.y+uScale*(band*.74+(seed-.5)*.72));
+    vec2 bend = mix(start,xy,.48)+vec2(0.0,band*uScale*.32);
+    float travel = progress*(1.0+progress*(1.0-progress));
+    xy = mix(mix(start,bend,travel),mix(bend,xy,travel),travel);
+    intakePresence = 1.0-smoothstep(.18,.75,progress);
   }
   gl_Position = vec4(xy*2.0/uSize,-p.z*.11,1.0);
 
@@ -132,8 +129,12 @@ void main() {
   float lens = clamp(uScale/135.0,.43,1.08);
   float diameter = (grain*mix(.67,1.0,lens) + bead*lens*beadEmphasis) * mix(.84,1.09,front) * perspective;
   diameter += join*1.10;
-  diameter = mix(diameter,max(diameter,2.4),intakePresence);
+  diameter = mix(diameter,max(diameter,2.7),intakePresence);
   vAlpha = (.54+front*.34+seed*.10) * (1.0-streamFade)*flightOpacity;
+  float light = anchor*uHeroLights[type];
+  vColor = mix(vColor,vec3(1.0,.96,.84),light*.90);
+  diameter += light*8.0*lens;
+  vAlpha = mix(vAlpha,1.0,light);
   vec3 beadLight = mix(material*1.45,vec3(1.0,.96,.86),.28);
   vColor = mix(vColor,beadLight,knowledgeBead);
   diameter = mix(diameter,(3.9+3.1*lens+seed*.9)*perspective,knowledgeBead);

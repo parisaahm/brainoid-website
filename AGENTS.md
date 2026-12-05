@@ -2,6 +2,16 @@
 
 Use Git over the configured SSH remote for repository operations.
 
+Use **Brainoid IO** for the site wordmark. Source app screenshots from the **After (final GUI)** panels in the supplied `phase3-ui-review.html`. Use the captions and local files in `src/app-captures.ts` across the homepage, Product page and script-free view.
+
+Use Brainoid’s published material, the supplied final app screens or text explicitly approved by the owner for public-facing copy. Use the source’s actual examples, decisions, quotations and comparison criteria. Keep source links alongside comparisons and distinguish the official illustrative Fieldwork project from the reported experimental Timenix deployment.
+
+## Shared Cloudflare preview
+
+After each change to the Brainoid website, build it, deploy the finished site to [the shared preview](https://brainoid-fieldwork-preview.equal-bay.workers.dev/), and check the changed behavior on that URL before reporting completion. If the project owner supplies another preview URL, use its existing Cloudflare account. Keep any explicit instruction to work locally or defer publication for a particular change.
+
+Run `npm run build`, then deploy with `wrangler deploy --config wrangler.preview.jsonc` in the Cloudflare account that owns the chosen preview subdomain. When using a temporary preview, confirm that the existing local Wrangler record matches the subdomain and is still valid before adding `--temporary`. If access expires, request access to that account so links keep the same address. Use Wrangler’s local credentials and keep private claim links out of the repository.
+
 ## Repository skills
 
 Open this repository in Codex and invoke a skill with `$skill-name`. The skill directories live under `.agents/skills/`. Ground public-facing copy and investor claims in the official Brainoid sources listed in [CONTENT-SOURCES.md](CONTENT-SOURCES.md).

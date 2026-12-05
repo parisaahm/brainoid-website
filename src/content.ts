@@ -34,12 +34,3 @@ export const SCENE = {
   living: 0, anatomy: 1, connected: 2, library: 3, tools: 4, memory: 5, models: 6, action: 7,
   employees: 8, practice: 9, autonomy: 10, ownership: 11, mind: 12, evidence: 13, closing: 14,
 } as const
-
-export const pitchChapters = [
-  { index: SCENE.living, title: 'The opening', detail: 'Your knowledge cloud' },
-  { index: SCENE.anatomy, title: 'The problem', detail: 'Work scattered across tools' },
-  { index: SCENE.connected, title: 'How it works', detail: 'One library and a memory you can inspect' },
-  { index: SCENE.models, title: 'What’s different', detail: 'Model choice, agents and control' },
-  { index: SCENE.evidence, title: 'The evidence', detail: 'Research and the Timenix case study' },
-  { index: SCENE.closing, title: 'Get started', detail: 'Alpha access and organisations' },
-] as const

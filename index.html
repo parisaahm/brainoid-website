@@ -4,14 +4,53 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#13110f" />
-  <meta name="description" content="Brainoid IO connects your notes, recordings and AI chats so AI can draw on your work. Available in limited alpha for Apple silicon Macs." />
+  <meta name="description" content="Brainoid IO connects your notes, recordings and AI chats so AI can draw on your work. Limited alpha for Apple silicon Macs with macOS 26 or later." />
   <link rel="icon" href="/brainoid-logo.png" type="image/png" sizes="180x180" />
   <link rel="apple-touch-icon" href="/brainoid-logo.png" />
-  <title>Brainoid IO — What if your knowledge was alive?</title>
+  <title>Brainoid IO — A workspace for your project knowledge</title>
+  <link rel="stylesheet" href="/src/fieldwork-comparison.css" />
+  <link rel="stylesheet" href="/src/meeting-layers.css" />
+  <link rel="stylesheet" href="/src/how-it-works.css" />
 </head>
 <body>
   <div id="root"></div>
-  <noscript><main style="padding:2rem;max-width:44rem;margin:auto;color:#f1eee8;background:#13110f;font:18px system-ui"><h1>What if your knowledge was alive?</h1><p>Brainoid IO connects your notes, recordings and AI chats so AI can draw on your work for the next task.</p><p>Available in limited alpha for Apple silicon Macs.</p><p><a style="color:#81c2da" href="https://brainoid.io/product">Product</a> · <a style="color:#81c2da" href="https://brainoid.io/proof">Research</a> · <a style="color:#81c2da" href="mailto:contact@brainoid.co.uk">Contact Brainoid</a></p></main></noscript>
+  <noscript>
+    <main style="padding:2rem;max-width:44rem;margin:auto;color:#f1f1ef;background:#101216;font:18px/1.5 system-ui">
+      <h1 id="living">What holds your knowledge together?</h1>
+      <p>Brainoid is a workspace where your AI can draw on your notes, meeting recordings, and conversations. Local AI runs on your Mac, without cloud processing.</p>
+      <p>Limited alpha for Apple silicon Macs with macOS 26 or later.</p>
+      <h2 id="discover">This is your knowledge cloud.</h2>
+      <p>Each spark represents a piece of your project. Add a note or a recording, and the cloud grows.</p>
+      <h2 id="anatomy">One project, scattered across tools.</h2>
+      <p>You wrote the plan in a note. Your team changed it in a meeting.</p>
+      <h2 id="connected">Brainoid connects the pieces.</h2>
+      <p>With the note and transcript in a workspace and memory on, Brainoid can draw on both.</p>
+      <!-- how-it-works -->
+      <h2 id="brainoid">What changed in this memory?</h2>
+      <p>One saved topic used to read “The Workspace is the boundary.” Its current wording is “The active Workspace is the knowledge boundary.” Brainoid Memory keeps the earlier version for comparison.</p>
+      <!-- app-capture:versions -->
+      <p><a style="color:#81c2da" href="https://brainoid.io/alpha">Request alpha access</a></p>
+      <h2 id="memory">Follow the source.</h2>
+      <p><strong>Memory.</strong> The same topic names <em>Workspace boundary notes</em> as its source and offers an Open in Notes link.</p>
+      <!-- app-capture:memory -->
+      <p><strong>Notes.</strong> In another example, the Workspace Architecture note links to the launch checklist and roadmap.</p>
+      <!-- app-capture:notes -->
+      <p><strong>Recordings.</strong> Speech keeps a planning interview on the Mac and can save its transcript to Notes.</p>
+      <!-- app-capture:speech -->
+      <h2 id="practice">Teach it the way you work.</h2>
+      <p>In Brainoid’s account of Timenix’s experimental deployment, a Product Manager AI Employee followed up on unclear requirements, flagged inconsistencies in AI coding and escalated issues that needed a person’s decision. <a style="color:#81c2da" href="https://brainoid.io/proof#companies">Read the Timenix case</a>.</p>
+      <h2 id="ownership">Switch models. Keep the memory.</h2>
+      <p>Your sources and memory stay in the workspace. A local model processes requests on your Mac. If you choose an allowed cloud model, it receives your request and the context needed for that answer. <a style="color:#81c2da" href="https://brainoid.io/security#processing">Read the processing options</a> or <a style="color:#81c2da" href="#meeting-layers">explore the layers</a>.</p>
+      <!-- app-capture:security -->
+      <!-- meeting-layers -->
+      <div id="compare"><!-- fieldwork-comparison --></div>
+      <section id="closing" aria-labelledby="closing-heading">
+        <h2 id="closing-heading">Design and own your AI. Don’t just rent it.</h2>
+        <p><a style="color:#81c2da" href="https://brainoid.io/alpha">Request alpha access</a><br>Limited alpha 0.0.1 · Apple silicon, macOS 26 or later</p>
+        <p><a style="color:#81c2da" href="https://brainoid.io/enterprise">Building a startup? Explore collaboration and setup support</a></p>
+      </section>
+    </main>
+  </noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

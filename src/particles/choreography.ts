@@ -46,7 +46,7 @@ export type Frame = {
 }
 
 export function sceneFrame(chapter: number, t: number, crossing: number, compact: boolean): Frame {
-  const next = Math.min(SCENE.closing, chapter + 1)
+  const next = Math.min(SCENE.connected, chapter + 1)
   const mix = ease(crossing)
   const a = shots[chapter], b = shots[next]
   return {

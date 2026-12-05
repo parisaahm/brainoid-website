@@ -1,6 +1,5 @@
 import { SOURCE_IDS } from '../knowledge'
-import { chapters } from '../content'
-import { cycleEdges, cycleVertices, otherEdges } from './research-graph'
+import { SCENE } from '../content'
 
 export const COUNT = 52_000
 export type Point = readonly [number, number, number]
@@ -64,10 +63,6 @@ const HERO_ANCHORS: readonly Point[] = [
   [-1.35, .48, .91], [1.66, -.12, 1.08], [.24, .84, .44],
   [-1.28, -.14, 1.35], [.64, -.41, 1.32],
 ]
-export const MEMORY_CENTERS: readonly Point[] = [
-  [-0.69, 0.54, 0.33], [-0.77, -0.36, 0.54], [0.67, 0.59, 0.09],
-  [0.71, -0.44, 0.18], [0.07, 0.05, -0.56],
-]
 export const SOURCE_STACK: readonly Point[] = [
   [-1.52,.85,.16], [-1.52,.29,.19], [-.49,.05,-.46], [-1.52,-.29,.21], [-1.52,-.85,.26],
 ]
@@ -101,32 +96,6 @@ export function randomSource(seed: number) {
 
 function place(local: Point, center: Point, stretch: Point): Point {
   return [center[0] + local[0] * stretch[0], center[1] + local[1] * stretch[1], center[2] + local[2] * stretch[2]]
-}
-
-function libraryParticle(index:number,local:Point,radius:number,sweep:number,latitude:number,phase:number,mark:number):Point {
-  // Keep the soft edges and depth of the connected cloud around each source shape.
-  if(radius<.20)return place(local,LIBRARY_TILES[index],[1.08,.54,.73])
-  const jitter=(latitude-.5)*.041
-  const depth=(mark-.5)*.18
-  const row=Math.floor(phase*5)
-  switch(index){
-    case 0:
-      return libraryTilePoint(index,-.54+sweep*[.97,.78,1.01,.63,.84][row],.22-row*.105+jitter,depth)
-    case 1: {
-      const sample=Math.floor(sweep*28)/27
-      const u=(sample-.5)*1.22+jitter*.28
-      const envelope=.034+.29*Math.abs(Math.sin(sample*16)*Math.sin(sample*29))
-      return libraryTilePoint(index,u,(latitude*2-1)*envelope,depth)
-    }
-    case 2: {
-      const upper=phase<.56
-      const u=(upper?-.51:-.10)+sweep*(upper?.77:.64)
-      const v=(upper?.119:-.13)+(latitude-.5)*.102
-      return libraryTilePoint(index,u,v,depth)
-    }
-    default:
-      return libraryTilePoint(index,[-.55,-.46,-.32,-.45,-.55][row]+sweep*[.59,.83,.73,.61,.48][row],.22-row*.105+jitter,depth)
-  }
 }
 
 function volume(r: number, azimuth: number, polar: number, fold: number): Point {
@@ -167,10 +136,11 @@ function clusterParticle(local: Point, color: number, stratum: number, radial: n
 export function makeCloud() {
   const rng = randomSource(20261129)
   const count = COUNT
-  const poses = chapters.map(() => new Float32Array(count * 3))
+  const poses = Array.from({length: SCENE.connected + 1}, () => new Float32Array(count * 3))
   const traits = new Float32Array(count * 4)
   const librarySources = new Float32Array(count)
   const knowledgeBeads = new Float32Array(count)
+  // The shared renderer binds a graph attribute even for these non-graph poses.
   const graph = new Float32Array(count * 2)
   const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
   const anchors = poses.map(() => Array.from({ length: 5 }, () => [0, 0, 0] as Point))
@@ -206,48 +176,15 @@ export function makeCloud() {
     knowledgeBeads[i] = knowledgeBead?.slot ?? 0
     // Keep each shared particle's source colour as it moves into the workspace.
     librarySources[i] = color===2 ? SOURCE_IDS.indexOf(originGroup) : sourceIndex
-    const library = color===2 && mark<.42
-      ? place(local,WORKSPACE_CORE,[.43,.39,.48])
-      : libraryParticle(librarySources[i],local,radius,sweep,latitude,phase,mark)
-    const entry = place(local, SOURCE_STACK[color], [.62,.25,.47])
-    const tool = color === 2 ? place(local,[.68,.04,-.06],[1.05,.61,.76]) : entry
-    const isOriginal = color !== 2 && (phase < .58 || anchor)
-    let memory = isOriginal ? entry : place(local,place(MEMORY_CENTERS[color],CURATED,[.48,.56,.67]),[.61,.48,.66])
-    if(color===2&&mark<=.083&&!anchor)memory=place(local,MEMORY_ITEM,[.27,.095,.28])
-    const retained = place(original, [-.77,.02,-.16], [.56,.75,.69])
-    const reactive = color === 0 || color === 1 ? entry : place(original, [-.97,-.29,-.19], [.48,.62,.61])
-    const employee = place(original, [-.93,.07,-.14], [.52,.71,.65])
-    const practice = color === 4 && phase > .91 ? place(local,[-.23,-.79,.37],[.42,.18,.38]) : employee
-    const autonomy = phase > .78 ? place(local,WORKFLOW[color%3],[.42,.24,.47]) : place(original,[-1.24,.03,-.16],[.40,.61,.58])
-    const owned = place(original,[-.70,.01,-.12],[.52,.74,.66])
-    const vision = place(original,[0,-.11,0],[.77,.78,.81])
-    // Share the particle budget between compact hubs, the route and the other edges.
-    const vertexIndex = Math.min(cycleVertices.length-1,Math.floor(phase/.68*cycleVertices.length))
-    let evidence=place(local,cycleVertices[vertexIndex],[.182,.176,.182])
-    if(phase>.68){
-      const onCycle=phase<.90
-      const edges=onCycle?cycleEdges:otherEdges
-      const edgeIndex=Math.floor(sweep*edges.length)
-      const [a,b]=edges[edgeIndex]
-      const position=Math.min(.995,Math.max(.005,latitude))
-      const from=cycleVertices[a],to=cycleVertices[b]
-      const center:Point=[
-        from[0]+(to[0]-from[0])*position,
-        from[1]+(to[1]-from[1])*position,
-        from[2]+(to[2]-from[2])*position,
-      ]
-      evidence=place(local,center,[.022,.022,.022])
-      graph.set([onCycle?1:2,edgeIndex+position],i*2)
-    }else{
-      graph.set([0,vertexIndex],i*2)
+    const offset = i * 3
+    poses[SCENE.living].set(original, offset)
+    poses[SCENE.anatomy].set(separated, offset)
+    poses[SCENE.connected].set(connected, offset)
+    if (anchor) {
+      anchors[SCENE.living][color] = original
+      anchors[SCENE.anatomy][color] = separated
+      anchors[SCENE.connected][color] = connected
     }
-    const close = place(original,[0,0,0],[.97,.96,1])
-    const variants = [original, separated, connected, library, tool, memory, retained,
-      reactive, employee, practice, autonomy, owned, vision, evidence, close]
-    variants.forEach((point, pose) => {
-      poses[pose].set(point, i * 3)
-      if (anchor) anchors[pose][color] = point
-    })
     traits.set([color, anchor ? 1 : mark, phase, sourceIndex], i * 4)
   }
   return { poses, traits, graph, anchors, anchorIds, librarySources, knowledgeBeads }

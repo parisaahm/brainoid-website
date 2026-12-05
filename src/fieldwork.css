@@ -1,0 +1,453 @@
+.fieldwork-story {
+  position: relative;
+  color: var(--ink);
+  font-family: var(--body);
+}
+
+.chapter.fieldwork-section {
+  --chapter-length: 170svh;
+  --figure-enter-x: 14px;
+  --figure-enter-y: 12px;
+  --figure-hold-y: -3px;
+}
+
+.fieldwork-section .fieldwork-panel {
+  grid-template-columns: minmax(0, .41fr) minmax(0, .59fr);
+  gap: clamp(18px, 3.2vw, 64px);
+  align-items: center;
+  min-height: calc(100svh - var(--header));
+  padding: 20px clamp(24px, 3.5vw, 76px) 76px;
+}
+
+.fieldwork-section .fieldwork-copy {
+  width: auto;
+  max-width: 590px;
+  min-width: 0;
+}
+
+.chapter.fieldwork-section h2 {
+  font-size: clamp(32px, 4.38vw, 70px);
+}
+
+.fieldwork-section .fieldwork-copy > p {
+  text-wrap: pretty;
+}
+
+.fieldwork-figure {
+  min-width: 0;
+  width: min(100%, var(--capture-width), calc(64svh * var(--capture-ratio)));
+  justify-self: center;
+  margin: 0;
+  pointer-events: auto;
+}
+
+.fieldwork-image {
+  display: block;
+  width: 100%;
+  padding: clamp(3px, .55vw, 9px);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  cursor: zoom-in;
+}
+
+.fieldwork-image:hover {
+  border-color: var(--quiet);
+}
+
+.fieldwork-image-frame {
+  display: block;
+  overflow: hidden;
+  border-radius: 1px;
+}
+
+.fieldwork-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.fieldwork-image picture { display: block; }
+.fieldwork-crop-caption { display: none; }
+
+.chapter.fieldwork-sources {
+  --figure-enter-x: 6px;
+  --figure-enter-y: 19px;
+  --figure-hold-y: -5px;
+}
+
+.chapter.fieldwork-teaching {
+  --figure-enter-x: 18px;
+  --figure-enter-y: 5px;
+}
+
+.fieldwork-figure figcaption,
+.chapter.fieldwork-section .fieldwork-note {
+  margin: 12px 0 0;
+  color: var(--quiet);
+  font: 400 12px/1.5 var(--mono);
+  letter-spacing: -.025em;
+}
+
+.fieldwork-figure figcaption {
+  width: fit-content;
+  max-width: 100%;
+  padding: 1px 3px;
+  background: var(--bg);
+}
+
+.fieldwork-figure figcaption a,
+.fieldwork-text-link,
+.fieldwork-actions a:not(.button-link) {
+  color: var(--signal);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .24em;
+}
+
+.fieldwork-story :is(a, button):focus-visible,
+.fieldwork-image-viewport:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.fieldwork-options,
+.fieldwork-actions,
+.fieldwork-dialog-actions,
+.fieldwork-secondary-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.fieldwork-options {
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  margin-top: 18px;
+}
+
+.fieldwork-options button,
+.fieldwork-dialog-actions button {
+  min-height: 44px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--bg);
+  font: 500 12px/1.35 var(--mono);
+  cursor: pointer;
+}
+
+.fieldwork-options button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+.fieldwork-options button:hover,
+.fieldwork-dialog-actions button:hover {
+  border-color: var(--quiet);
+}
+
+.fieldwork-secondary-links,
+.fieldwork-actions {
+  gap: 0 18px;
+  margin-top: 12px;
+}
+
+.fieldwork-text-link,
+.fieldwork-actions a:not(.button-link) {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: 500 12px/1.35 var(--mono);
+  cursor: pointer;
+}
+
+.fieldwork-actions { row-gap: 2px; }
+
+.fieldwork-revisions,
+.fieldwork-routes {
+  max-width: 45ch;
+  margin: clamp(16px, 2.6svh, 28px) 0 6px;
+}
+
+.fieldwork-revisions > div,
+.fieldwork-routes > div {
+  display: grid;
+  grid-template-columns: 6.3em minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.fieldwork-revisions dt,
+.fieldwork-routes dt {
+  color: var(--quiet);
+  font: 500 12px/1.5 var(--mono);
+}
+
+.fieldwork-revisions dd,
+.fieldwork-routes dd {
+  margin: 0;
+  color: var(--ink);
+  font: 400 clamp(15px, 1.25vw, 19px)/1.4 var(--body);
+}
+
+.fieldwork-revisions > div { grid-template-columns: 4.4em minmax(0, 1fr); }
+.fieldwork-revisions dt { color: #edb17c; }
+.fieldwork-revisions > div:last-child dt,
+.fieldwork-revisions strong { color: #9cdbd5; }
+.fieldwork-revisions strong { font-weight: 600; }
+.fieldwork-routes dd { color: var(--muted); }
+
+.fieldwork-case {
+  width: min(100%, 36rem);
+  padding: clamp(20px, 3vw, 42px) 0;
+  border-block: 1px solid var(--line);
+}
+.fieldwork-case figcaption {
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+}
+.fieldwork-case blockquote {
+  margin: clamp(14px, 2.6vw, 30px) 0 12px;
+  font: 400 clamp(24px, 2.65vw, 43px)/1.23 var(--mono);
+  letter-spacing: -.07em;
+  text-wrap: pretty;
+}
+.chapter .fieldwork-case > p {
+  margin: 0;
+  color: var(--quiet);
+  font: 400 12px/1.5 var(--mono);
+}
+.fieldwork-case blockquote,
+.fieldwork-case > p { background: var(--bg); }
+
+.fieldwork-cloud-window {
+  width: 100%;
+  height: clamp(200px, 64svh, 640px);
+  pointer-events: none;
+}
+
+.fieldwork-appendix {
+  position: relative;
+}
+
+.fieldwork-section[data-flow] { min-height: auto; }
+.fieldwork-section[data-flow] .fieldwork-panel {
+  position: relative;
+  top: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) and (min-height: 541px) {
+  .fieldwork-section:not([data-flow]) .fieldwork-image:not(:focus-visible) {
+    transform: translate(
+      calc((1 - var(--fieldwork-entry, 1)) * min(var(--figure-enter-x), var(--page))),
+      calc((1 - var(--fieldwork-entry, 1)) * var(--figure-enter-y) + var(--fieldwork-progress, 0) * var(--figure-hold-y) - var(--fieldwork-exit, 0) * 5px)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chapter.fieldwork-section { min-height: auto; }
+  .fieldwork-section .fieldwork-panel {
+    position: relative;
+    top: auto;
+  }
+}
+
+.fieldwork-dialog {
+  width: min(1180px, 96vw);
+  max-height: 94svh;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.fieldwork-dialog::backdrop { background: #050709d9; }
+body:has(.fieldwork-dialog[open]) { overflow: hidden; }
+.fieldwork-dialog-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 10px;
+  font: 400 13px/1.4 var(--mono);
+}
+
+.fieldwork-dialog-actions { gap: 6px; }
+.fieldwork-dialog-actions button { color: var(--ink); }
+
+.fieldwork-image-viewport {
+  overflow: auto;
+  max-height: 72svh;
+  overscroll-behavior: contain;
+}
+
+.fieldwork-image-viewport img {
+  display: block;
+  width: 100%;
+  max-height: 72svh;
+  object-fit: contain;
+}
+
+.fieldwork-image-viewport[data-size="actual"] img {
+  width: auto;
+  max-width: none;
+  max-height: none;
+}
+
+@media (max-width: 759px) {
+  .fieldwork-section .fieldwork-panel {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    align-items: start;
+    gap: clamp(16px, 3svh, 28px);
+    padding: clamp(15px, 4.3svh, 36px) var(--page) 57px;
+  }
+
+  .chapter.fieldwork-section h2 {
+    font-size: clamp(29px, min(7.5vw, 5.6svh), 48px);
+  }
+
+  .fieldwork-section .fieldwork-copy { max-width: 100%; }
+  .fieldwork-figure { width: min(100%, var(--capture-width), calc(42svh * var(--capture-ratio))); }
+  .fieldwork-figure[data-closeup] { width: min(100%, 375px); }
+  .fieldwork-crop-caption { display: inline; }
+  .fieldwork-case { width: 100%; padding-block: 17px; }
+  .fieldwork-revisions > div,
+  .fieldwork-routes > div { gap: 8px; padding-block: 8px; }
+  .fieldwork-routes > div { grid-template-columns: 5.6em minmax(0, 1fr); }
+  .fieldwork-case blockquote { margin-top: 14px; }
+  .fieldwork-options { margin-top: 12px; }
+  .fieldwork-cloud-window { height: clamp(120px, 25svh, 260px); }
+  .fieldwork-image-viewport,
+  .fieldwork-image-viewport img { max-height: 68svh; }
+}
+
+@media (max-height: 540px) {
+  .chapter.fieldwork-section { min-height: auto; }
+  .fieldwork-section .fieldwork-panel {
+    position: relative;
+    top: auto;
+    padding-block: 24px 56px;
+  }
+}
+
+.chapter.fieldwork-closing { --chapter-length: 122svh; }
+body:has(.world[data-scene="14"]) .header { background-color: #101216; }
+.fieldwork-closing .fieldwork-panel {
+  grid-template-areas: "copy cloud" "actions actions";
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-content: stretch;
+  gap: clamp(16px, 3.2svh, 42px) clamp(20px, 4vw, 72px);
+  padding: clamp(24px, 5.5svh, 66px) var(--page) clamp(24px, 5.5svh, 66px);
+}
+.fieldwork-closing .fieldwork-panel::before {
+  content: "";
+  position: absolute;
+  top: clamp(16px, 3svh, 32px);
+  right: var(--page);
+  left: var(--page);
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+.fieldwork-closing .fieldwork-copy { grid-area: copy; max-width: 47rem; }
+.fieldwork-closing .fieldwork-copy::before { display: none; }
+.chapter.fieldwork-closing h2 {
+  max-width: 18ch;
+  font: 400 clamp(3rem, 5.15vw, 5.6rem)/1.02 var(--mono);
+  letter-spacing: -.095em;
+  text-wrap: balance;
+}
+.fieldwork-closing h2 span { display: block; }
+.fieldwork-closing .fieldwork-cloud-window { grid-area: cloud; height: clamp(230px, 50svh, 530px); }
+.fieldwork-closing .closing-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding-block: clamp(14px, 2.4svh, 26px);
+  border-block: 1px solid var(--line);
+  pointer-events: auto;
+}
+.fieldwork-closing .closing-alpha {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2.1vw, 32px);
+  min-width: 0;
+}
+.fieldwork-closing .closing-alpha .button-link {
+  justify-content: space-between;
+  flex: none;
+  min-height: 50px;
+  padding-inline: clamp(13px, 1.6vw, 23px);
+  gap: clamp(12px, 2vw, 30px);
+  color: var(--bg); background: var(--ink);
+  font: 500 .875rem/1.3 var(--mono);
+}
+.chapter.fieldwork-closing .closing-availability {
+  max-width: 28ch;
+  min-width: 0;
+  margin: 0;
+  font: 400 .8125rem/1.45 var(--body);
+  color: var(--signal);
+  text-wrap: pretty;
+}
+.fieldwork-closing .closing-support {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  max-width: 44ch;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .3em;
+  font: 400 .8125rem/1.45 var(--mono);
+}
+.fieldwork-closing .closing-support:hover { text-decoration-thickness: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .fieldwork-closing .fieldwork-panel::before {
+    transform-origin: left;
+    transform: scaleX(calc(.35 + .65 * var(--fieldwork-entry, 1)));
+  }
+}
+@media (max-width: 759px) {
+  .fieldwork-closing .fieldwork-panel {
+    grid-template-areas: "copy" "cloud" "actions";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    gap: clamp(9px, 1.6svh, 18px);
+    padding-block: clamp(24px, 4.8svh, 40px) clamp(16px, 3svh, 28px);
+  }
+  .fieldwork-closing .fieldwork-panel::before { top: 10px; }
+  .chapter.fieldwork-closing h2 { font-size: clamp(2.35rem, 9.8vw, 4.6rem); max-width: none; }
+  .fieldwork-closing .fieldwork-cloud-window { height: clamp(95px, 20svh, 205px); align-self: center; }
+  .fieldwork-closing .closing-actions { display: grid; justify-content: stretch; gap: 1px; padding-block: 11px 2px; }
+  .fieldwork-closing .closing-alpha { gap: 12px; }
+  .fieldwork-closing .closing-alpha .button-link { min-height: 48px; padding-inline: 11px; gap: 8px; font-size: .8125rem; }
+  .chapter.fieldwork-closing .closing-availability { font-size: .75rem; }
+  .fieldwork-closing .closing-support { width: fit-content; min-height: 44px; }
+}
+@media (max-width: 370px) {
+  .fieldwork-closing .closing-alpha { flex-wrap: wrap; row-gap: 6px; }
+  .chapter.fieldwork-closing .closing-availability { max-width: none; }
+}
+@media (max-height: 540px) and (min-width: 760px) {
+  .fieldwork-closing .fieldwork-cloud-window { height: clamp(130px, 42svh, 220px); }
+  .chapter.fieldwork-closing h2 { font-size: clamp(2.6rem, 5vw, 4.6rem); }
+  .fieldwork-closing .fieldwork-panel { padding-block: 26px 18px; }
+}

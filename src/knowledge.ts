@@ -1,6 +1,5 @@
 import { links } from './content'
 
-export const KNOWLEDGE_CLOUD_LABEL = 'Your Knowledge Cloud'
 
 export const SOURCES = [
   { name: 'Notes', color: '#ee823d', group: 0 },
@@ -72,13 +71,3 @@ export const AUTONOMY: readonly Stage[] = [
   { label: 'Teach your way of working', signal: '02 / Taught workflow', detail: 'The team taught procedures, gave examples and corrected attempts in documentation, design and UX testing.' },
   { label: 'Extend what you can achieve', signal: '03 / Explore, test, improve', detail: 'The team used accumulated research to explore product decisions and reviewed and tested the ideas.' },
 ]
-
-export const TOUR_ASSETS = {
-  notes: 'Illustrative Notes view showing the Fieldwork project brief alongside related project notes',
-  speech: 'Illustrative Speech view showing a speaker-labelled transcript of a Fieldwork discussion',
-  chat: 'Illustrative Fieldwork chat with a research meeting question, a sample response and two sources',
-  code: 'Illustrative Brainoid Code session planning how to organise research files',
-  memory: 'Illustrative Auto-Memory view showing a Fieldwork research priority with its sources and four controls',
-  employee: 'Illustrative AI Employee chat showing the meeting routine and a correction to the agenda order',
-} as const
-export const tourAsset = (key: keyof typeof TOUR_ASSETS) => 'https://brainoid.io/images/product-tour/' + key + '.webp'
