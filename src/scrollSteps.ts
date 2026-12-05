@@ -95,7 +95,11 @@ export function mountScrollSteps(
     const start = scrollY - position()
     const top = Math.round(start + index * stride)
     window.scrollTo({ top, behavior: 'instant' })
-    if (!documentScroll) show(index)
+    if (documentScroll) {
+      // A stage button can jump several stops. Its scroll event already has a destination.
+      previousY = window.scrollY
+      update()
+    } else show(index)
   }
   function canStep(direction: number) {
     return pinned && position() >= -2 && position() <= last * stride + 2 &&

@@ -1,33 +1,54 @@
-import { sourceCloudArrivals } from '../SourceParticleCloud'
 import { SCENE } from '../content'
 import { SOURCES } from '../knowledge'
 import { clamp, lerp, ramp } from './choreography'
 import { type makeCloud, type Point } from './formations'
 
 type Project = (point: Point) => readonly [number, number]
+type Strand = { departure: Point; arrival: readonly [number, number]; depth: number }
 const atRest = { opacity: 1, settling: false }
+const tau = Math.PI * 2
+const strandCount = 192
+
+// The memory field SVG uses this folded surface in its own local coordinates.
+function memoryPoint(index: number): Strand['arrival'] {
+  const u = (index * .61803398875 % 1) * tau
+  const v = (index * .75487766625 % 1) * tau
+  const fold = Math.sin(3 * u + v * .49) * .115 + Math.cos(2 * u - v * .87) * .073
+  const band = (.32 + fold) * Math.cos(v)
+  const x = (.68 + band) * Math.cos(u)
+  const y = (.68 + band) * Math.sin(u)
+  const z = (.42 + fold) * Math.sin(v) + .135 * Math.sin(2 * u + .3)
+  const horizontal = .94 * x - .34 * y
+  const along = .34 * x + .94 * y
+  return [horizontal * 153 + z * 40, -along * 77 - z * 130 - horizontal * 36]
+}
 
 export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof makeCloud>) {
   const section = track.querySelector<HTMLElement>('#how-it-works')
   if (!section) return null
   const chapter = section
   const heading = [...chapter.querySelectorAll('.how-it-heading h2, .how-it-heading-actions')]
-  const svgSources = [...chapter.querySelectorAll<SVGSVGElement>('.how-it-figure .how-it-graphic')]
+  const diagrams = [...chapter.querySelectorAll<SVGSVGElement>('.how-it-figure .memory-stream')]
     .map(graphic => ({
       graphic,
-      nodes: [...graphic.querySelectorAll<SVGGElement>('[data-source-cloud]')],
-      labels: [...heading, ...graphic.querySelectorAll('.how-it-source text, .how-it-map-legend')],
+      memory: graphic.querySelector<SVGGElement>('[data-memory-field]'),
+      labels: [...heading, ...graphic.querySelectorAll('text')],
     }))
-  const departures: Point[][] = SOURCES.map(() => [])
+  const strands: Strand[][] = SOURCES.map(() => [])
   const pose = cloud.poses[SCENE.connected]
   const sharedCenter = cloud.anchors[SCENE.connected][2]
-  // Sample the existing shared cluster sparsely and retain each point's source colour.
-  for (let i = 2; i < cloud.librarySources.length; i += 19) {
+  // Points from every color share the same landing surface. Color only batches canvas draws.
+  let sample = 0
+  for (let i = 2; i < cloud.librarySources.length && sample < strandCount; i += 19) {
     if (cloud.traits[i * 4] !== 2) continue
     const source = cloud.librarySources[i]
-    if (departures[source].length < sourceCloudArrivals[source].length) {
-      departures[source].push([pose[i * 3], pose[i * 3 + 1], pose[i * 3 + 2]])
-    }
+    const offset = i * 3
+    strands[source].push({
+      departure: [pose[offset], pose[offset + 1], pose[offset + 2]],
+      arrival: memoryPoint(sample),
+      depth: cloud.traits[i * 4 + 2],
+    })
+    sample++
   }
 
   const canvas = document.createElement('canvas')
@@ -62,7 +83,7 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
       else if (y < start) {
         approach = y >= start - travel * 1.28 && progress < .92 ? { phase: progress } : null
       } else if (y - start < 4 && approach) {
-        // A wheel tick can reach 01 before the split visibly started. Carry the
+        // A wheel tick can reach 01 before the handoff visibly started. Carry the
         // near approach over that jump without pausing or changing scroll input.
         if (approach.crossedAt === undefined || now - approach.crossedAt < 320) {
           settling = { time: now, from: Math.max(.31, approach.phase) }
@@ -80,8 +101,9 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
         return atRest
       }
 
-      const visible = svgSources.find(({ graphic }) => graphic.getBoundingClientRect().width > 0)
-      if (!visible || visible.nodes.length !== SOURCES.length) {
+      const visible = diagrams.find(({ graphic }) => graphic.getBoundingClientRect().width > 0)
+      const target = visible?.memory?.getScreenCTM()
+      if (!visible || !target) {
         clear()
         return atRest
       }
@@ -99,39 +121,40 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
       ctx.rect(0, 0, width, height)
       for (const label of visible.labels) {
         const rect = label.getBoundingClientRect()
+        if (!rect.width || !rect.height) continue
         ctx.rect(rect.left - 3, rect.top - 2, rect.width + 6, rect.height + 4)
       }
       ctx.clip('evenodd')
       ctx.lineCap = 'round'
-      const visibility = ramp(phase, .015, .28) * (1 - ramp(phase, .78, 1))
+      const visibility = ramp(phase, .015, .27) * (1 - ramp(phase, .76, 1))
       const [centerX, centerY] = project(sharedCenter)
+      const t = ramp(phase, .08, .9)
+      const arc = Math.sin(Math.PI * t)
+      const pivotX = lerp(centerX, target.e, t)
+      const lift = Math.min(height * .075, Math.hypot(target.e - centerX, target.f - centerY) * .13)
+      const pivotY = lerp(centerY, target.f, t) - lift * arc
+      const axialCompression = 1 - arc * .18
+      const rotation = arc * .18
+      const cos = Math.cos(rotation)
+      const sin = Math.sin(rotation)
 
-      for (const [source, node] of visible.nodes.entries()) {
-        const target = node.getScreenCTM()
-        if (!target) continue
+      for (const [source, points] of strands.entries()) {
         const color = SOURCES[source].color
-        const side = source % 2 === 0 ? -1 : 1
         ctx.fillStyle = color
         ctx.strokeStyle = color
-        for (const [index, from] of departures[source].entries()) {
-          const [x, y] = project(from)
-          const [localX, localY] = sourceCloudArrivals[source][index]
-          const depth = (index * .618) % 1
-          const delay = source * .034 + depth * .13
-          const t = ramp(phase, .07 + delay, .83 + delay * .75)
-          const arc = Math.sin(Math.PI * t)
-          const spread = 1 - .72 * arc
-          const originX = lerp(centerX, x, spread), originY = lerp(centerY, y, spread)
-          const targetX = target.e + (target.a * localX + target.c * localY) * spread
-          const targetY = target.f + (target.b * localX + target.d * localY) * spread
-          const bend = Math.min(width * .07, Math.hypot(targetX - originX, targetY - originY) * .15)
-          const lift = .42 + depth * .33
-          const px = lerp(originX, targetX, t) + arc * bend * side
-          const py = lerp(originY, targetY, t) - arc * bend * lift
-          if (index % 3 === source % 3 && arc > .11) {
-            const tangent = Math.PI * Math.cos(Math.PI * t) * bend
-            const dx = targetX - originX + tangent * side, dy = targetY - originY - tangent * lift
-            const tail = arc * lerp(3, 8, depth) / Math.max(1, Math.hypot(dx, dy))
+        for (const [index, { departure, arrival, depth }] of points.entries()) {
+          const [x, y] = project(departure)
+          const [localX, localY] = arrival
+          const planeX = target.a * localX + target.c * localY
+          const planeY = target.b * localX + target.d * localY
+          const offsetX = lerp(x - centerX, planeX, t) * axialCompression
+          const offsetY = lerp(y - centerY, planeY, t) * axialCompression
+          const px = pivotX + cos * offsetX - sin * offsetY
+          const py = pivotY + sin * offsetX + cos * offsetY
+          if (index % 4 === 0 && arc > .11) {
+            const dx = target.e + planeX - x
+            const dy = target.f + planeY - y - Math.PI * Math.cos(Math.PI * t) * lift
+            const tail = arc * lerp(3, 7, depth) / Math.max(1, Math.hypot(dx, dy))
             ctx.globalAlpha = visibility * (.20 + depth * .31)
             ctx.lineWidth = .65 + depth * .3
             ctx.beginPath()
@@ -146,8 +169,8 @@ export function createMapHandoff(track: HTMLElement, cloud: ReturnType<typeof ma
         }
       }
       ctx.restore()
-      const arrival = 1 - ramp(phase, .18, .48) * (1 - ramp(phase, .72, .99))
-      chapter.style.setProperty('--how-handoff-source-opacity', arrival.toFixed(3))
+      const memoryOpacity = 1 - ramp(phase, .12, .38) * (1 - ramp(phase, .70, .99))
+      chapter.style.setProperty('--how-handoff-source-opacity', memoryOpacity.toFixed(3))
       return { opacity: 1 - ramp(phase, .11, .64), settling: settling !== null }
     },
     reset() {
