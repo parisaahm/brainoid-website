@@ -21,6 +21,7 @@
 .how-it-source-key li { display: flex; align-items: center; gap: 7px; }
 .how-it-source-key li::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--source); }
 .how-it-diagram { position: relative; width: 100%; min-height: 0; min-width: 0; aspect-ratio: 1240 / 365; }
+.how-it-figure > .how-it-diagram { align-self: stretch; }
 .how-it-graphic { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
 .how-it-graphic-portrait { display: none; }
 .memory-stream .backbone.focus { stroke-width: 1.5; stroke-opacity: 1; }
