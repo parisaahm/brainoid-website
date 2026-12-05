@@ -1,5 +1,6 @@
 import { SOURCE_IDS } from '../knowledge'
 import { SCENE } from '../content'
+import { ANATOMY_GRID_STEP, anatomyFields } from './anatomy-field'
 
 export const COUNT = 52_000
 export type Point = readonly [number, number, number]
@@ -69,6 +70,33 @@ function shellParticle(shell: SourceShell, local: Point, sweep: number, radial: 
   const density=Math.min(1,Math.max(0,(width-.036)/.82))
   const finish=atOpening ? .32+.12*radial : .20+.80*density*density*(3-2*density)
   return { point, finish }
+}
+
+type AnatomyCell = { x:number; y:number; tone:number; weight:number; order:number }
+
+function anatomyPoint(x: number,y: number,z: number): Point {
+  return [(x-590)/177,(350-y)/180,z]
+}
+
+function readAnatomy(group: typeof SOURCE_IDS[number]) {
+  const field=anatomyFields[group], shell=sourceShells[group]
+  const packed=atob(field.packed)
+  const cells:AnatomyCell[]=[]
+  let index=-1, weight=0
+  for (let byte=0;byte<packed.length;) {
+    let gap=packed.charCodeAt(byte++)
+    while (gap===255) { index+=255;gap=packed.charCodeAt(byte++) }
+    index+=gap+1
+    const pixel=packed.charCodeAt(byte++)
+    const x=field.x+(index%field.columns+.5)*ANATOMY_GRID_STEP
+    const y=field.y+(Math.floor(index/field.columns)+.5)*ANATOMY_GRID_STEP
+    const [sceneX,sceneY]=anatomyPoint(x,y,0)
+    const density=pixel>>4
+    weight+=density
+    cells.push({ x,y,tone:(pixel&15)/15,weight:density,order:sceneY*shell.x-sceneX*shell.y })
+  }
+  cells.sort((a,b)=>a.order-b.order)
+  return { cells, weight, pin:anatomyPoint(field.pin[0],field.pin[1],.39) }
 }
 
 const linkStops = [.27,.52,.76]
@@ -185,6 +213,10 @@ export function makeCloud() {
   const librarySources = new Float32Array(count)
   const knowledgeBeads = new Float32Array(count)
   const shellFinish = new Float32Array(count)
+  const anatomyFinish = new Float32Array(count)
+  const anatomyOrder = new Float32Array(count)
+  const anatomyDepth = new Float32Array(count)
+  const anatomyGroups = Array.from({ length:clusters.length },()=>[] as number[])
   // The shared renderer binds a graph attribute even for these non-graph poses.
   const graph = new Float32Array(count * 2)
   const anchorIds = Array.from({ length: 5 }, (_, category) => category * 16)
@@ -214,9 +246,11 @@ export function makeCloud() {
     const knowledgeBead = knowledgeBeadsById.get(i)
     const cluster = place(clusterOffset, knowledgeCenters[color], color===2?[.97,.88,1.07]:[1,1,1])
     const originGroup = SOURCE_IDS[Math.floor((Math.fround(phase)*23%1)*SOURCE_IDS.length)]
-    const separated = color===2
-      ? place(clusterOffset,knowledgeCenters[originGroup],[.79,.79,.78])
-      : cluster
+    const separatedGroup = color===2 ? originGroup : color as typeof SOURCE_IDS[number]
+    const fromShell=sourceShells[separatedGroup]
+    anatomyGroups[separatedGroup].push(i)
+    anatomyOrder[i]=local[1]*fromShell.x-local[0]*fromShell.y
+    anatomyDepth[i]=local[2]
     const shell = sourceShells[color]
     const grain = shell ? shellParticle(shell,local,sweep,radius,phase) : null
     const connected = knowledgeBead?.point ?? (shell && anchor ? shellPoint(shell,shell.pin,.90,.92) : grain?.point ?? cluster)
@@ -226,14 +260,34 @@ export function makeCloud() {
     librarySources[i] = color===2 ? SOURCE_IDS.indexOf(originGroup) : sourceIndex
     const offset = i * 3
     poses[SCENE.living].set(original, offset)
-    poses[SCENE.anatomy].set(separated, offset)
     poses[SCENE.connected].set(connected, offset)
     if (anchor) {
       anchors[SCENE.living][color] = original
-      anchors[SCENE.anatomy][color] = separated
       anchors[SCENE.connected][color] = connected
     }
     traits.set([color, anchor ? 1 : mark, phase, sourceIndex], i * 4)
   }
-  return { poses, traits, graph, anchors, anchorIds, librarySources, knowledgeBeads, shellFinish }
+
+  for (const group of SOURCE_IDS) {
+    const { cells, weight, pin }=readAnatomy(group)
+    const indices=anatomyGroups[group]
+    // Preserve order along each ridge as the same grains curl into the Connected shell.
+    indices.sort((a,b)=>anatomyOrder[a]-anatomyOrder[b])
+    let cellIndex=0, accumulated=cells[0].weight
+    indices.forEach((id,rank)=>{
+      const quantile=(rank+.5)*weight/indices.length
+      while (accumulated<quantile && cellIndex<cells.length-1) accumulated+=cells[++cellIndex].weight
+      const { x,y,tone }=cells[cellIndex]
+      const seed=traits[id*4+2], mark=traits[id*4+1]
+      const dx=(seed*164.56%1-.5)*ANATOMY_GRID_STEP
+      const dy=((seed*311.331+mark*22.77)%1-.5)*ANATOMY_GRID_STEP
+      const depth=.10+.32*tone+.19*anatomyDepth[id]+dx*.020
+      const separated=id===anchorIds[group] ? pin : anatomyPoint(x+dx,y+dy,depth)
+      poses[SCENE.anatomy].set(separated,id*3)
+      anatomyFinish[id]=id===anchorIds[group] ? 1 : tone
+      if (id===anchorIds[2]) anchors[SCENE.anatomy][2]=separated
+    })
+    anchors[SCENE.anatomy][group]=pin
+  }
+  return { poses, traits, graph, anchors, anchorIds, librarySources, knowledgeBeads, shellFinish, anatomyFinish }
 }

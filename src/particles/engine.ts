@@ -23,6 +23,7 @@ type ManualChoice = { chapter: DemoChapter; step: number; option: number; previo
 type ConnectedOrbFrame = { cover: number; progress: number; linkEnds: readonly number[] }
 type View = {
   width:number; height:number; cx:number; cy:number; scale:number; yaw:number; pitch:number; dpr:number; compact:boolean
+  shellProgress:number
   graphWeight:number; graphProgress:number; productPlot?:ScreenBox
   heroLights:Float32Array
   orb?:ConnectedOrbFrame
@@ -38,6 +39,8 @@ const anchorEmphasis = (f:Frame) => {
   return [sources,sources*(1-.74*knowledgeWeight(f))] as const
 }
 const palette = SOURCES.flatMap(({color})=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255))
+// The loose ridges have warm coral shadows and cooler lilac and turquoise highlights.
+const ridgeColors = [[243,151,74],[106,204,214],[220,88,124],[181,126,213]]
 const choiceDuration=780
 // The browser rounds native fragment destinations to device pixels.
 const fragmentScrollAllowance=1.5
@@ -85,10 +88,14 @@ function connectedOrbFrame(v: View, progress: number, cover: number): ConnectedO
   return { cover, progress, linkEnds }
 }
 
-function particlePoses({chapter,next,mix}:Frame){
-  // Hold the separated formation up to the start of chapter three.
+function particlePoses({chapter,next,mix}:Frame,shellProgress:number){
   const building=chapter===SCENE.connected&&mix===0
-  return {from:building?SCENE.anatomy:chapter,to:building||chapter===SCENE.anatomy?chapter:next,building}
+  if(chapter===SCENE.anatomy||building){
+    // The four surfaces fold on scroll. The grains destined for the orb stay
+    // with their source until their individual connection flights begin.
+    return {from:SCENE.anatomy,to:SCENE.connected,sourceBlend:shellProgress,sharedBlend:0,building}
+  }
+  return {from:chapter,to:next,sourceBlend:mix,sharedBlend:mix,building}
 }
 
 function sampleKnowledgeBeads(samples:Float32Array,clock:number,t:number,orb?:ConnectedOrbFrame){
@@ -121,7 +128,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   gl.useProgram(program)
   const vao=gl.createVertexArray()
   gl.bindVertexArray(vao)
-  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.knowledgeBeads,cloud.shellFinish].map(array=>{
+  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.knowledgeBeads,cloud.shellFinish,cloud.anatomyFinish].map(array=>{
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
     gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);return buffer
   })
@@ -135,9 +142,11 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   attr('aLibrarySource',cloud.poses.length+2,1)
   attr('aKnowledgeBead',cloud.poses.length+3,1)
   attr('aShellFinish',cloud.poses.length+4,1)
+  attr('aRidgeFinish',cloud.poses.length+5,1)
   const uniform=(name:string)=>gl.getUniformLocation(program,'u'+name)
   const size=uniform('Size'),center=uniform('Center'),rotation=uniform('Rotation'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
   const blend=uniform('Blend'),time=uniform('Time')
+  const ridgeDiameter=uniform('RidgeDiameter')
   const flowTargets=uniform('Streams[0]'),flowSources=uniform('Origins[0]'),flowLines=uniform('Lines[0]')
   const targets=new Float32Array(20),sources=new Float32Array(20),formats=new Float32Array(5)
   const graph=uniform('Graph')
@@ -149,6 +158,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   const anchors=uniform('AnchorEmphasis')
   const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
   gl.uniform3fv(uniform('Colors[0]'),palette)
+  gl.uniform3fv(uniform('RidgeColors[0]'),ridgeColors.flat().map(channel=>channel/255))
   gl.uniform3fv(uniform('ClusterCenters[0]'),CLUSTER_CENTERS.flat())
   gl.uniform3fv(uniform('KnowledgeCurves[0]'),KNOWLEDGE_LINKS.flatMap(route=>route.controls.flat()))
   gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL)
@@ -158,7 +168,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
     draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number,heroIntake:number){
       const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
       if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py;gl.viewport(0,0,px,py)}
-      const {from,to,building}=particlePoses(f)
+      const {from,to,sourceBlend,sharedBlend,building}=particlePoses(f,v.shellProgress)
       if(previousFrom!==from){attr('aFrom',from,3);previousFrom=from}
       if(previousTo!==to){attr('aTo',to,3);previousTo=to}
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
@@ -178,8 +188,10 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
         gl.uniform4fv(knowledgeBeads,knowledgeSamples)
       }
       gl.uniform2f(anchors,...anchorEmphasis(f))
-      gl.uniform2f(category,clusterWeight,selectedCategory)
-      gl.uniform1f(blend,f.mix);gl.uniform1f(time,clock)
+      gl.uniform3f(category,clusterWeight,selectedCategory,clusterWeight*(1-v.shellProgress))
+      // Keep the ridges legible when the adaptive budget draws fewer grains.
+      gl.uniform1f(ridgeDiameter,1.30*Math.min(1.55,Math.sqrt(COUNT/n)))
+      gl.uniform2f(blend,sourceBlend,sharedBlend);gl.uniform1f(time,clock)
       targets.fill(0);sources.fill(0);formats.fill(0)
       for(const flow of flows){
         targets.set(flow.to,flow.category*4);targets[flow.category*4+3]=flow.amount
@@ -197,28 +209,36 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
   const ctx=canvas.getContext('2d')
   const knowledgeSamples=new Float32Array(KNOWLEDGE_BEAD_COUNT*4)
   const rimColors=SOURCES.map(({color})=>`color-mix(in srgb,${color},white 11%)`)
+  const ridgeTones=ridgeColors.map(rgb=>Array.from({length:32},(_,i)=>{
+    const tone=.30+.99*i/31
+    return `rgb(${rgb.map(component=>Math.round(component*tone)).join(' ')})`
+  }))
   return (f:Frame,v:View,flows:Stream[])=>{
     if(!ctx)return
     const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
     if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py}
     ctx.setTransform(px/v.width,0,0,py/v.height,0,0)
     ctx.clearRect(0,0,v.width,v.height)
-    const {from,to,building}=particlePoses(f)
+    const {from,to,sourceBlend,sharedBlend,building}=particlePoses(f,v.shellProgress)
     const a=cloud.poses[from],b=cloud.poses[to]
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
     const tileWeight=poseWeight(f,SCENE.library)
     const clusterWeight=knowledgeWeight(f)
-    const shellProgress=ramp(v.orb?.progress??f.t,0,CONNECTED_SHELL_BUILD)
-    const shellWeight=f.chapter===SCENE.connected?shellProgress*(1-f.mix):0
+    const looseFinish=clusterWeight*(1-v.shellProgress)
+    const tones=looseFinish>0 && looseFinish<1 ? ridgeTones.map((row,source)=>row.map((color,index)=>
+      `color-mix(in srgb,${index/31*clusterWeight>.72?rimColors[source]:SOURCES[source].color},${color} ${Math.round(looseFinish*100)}%)`
+    )) : ridgeTones
     const [sourceMarker,coreMarker]=anchorEmphasis(f)
     const beadWeight=f.chapter===SCENE.connected?ramp(v.orb?.progress??f.t,.015,.14)*(1-f.mix):0
     if(beadWeight>0)sampleKnowledgeBeads(knowledgeSamples,.6,f.t,v.orb)
-    const drawParticle=(i:number)=>{
+    const drawParticle=(i:number,coverage=1)=>{
       const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
       const coreOpacity=c===2?1-(v.orb?.cover??0):1
       if(coreOpacity===0)return
-      const mix=c!==2&&building?shellProgress:f.mix
-      const shell=c===2?0:shellWeight, finish=cloud.shellFinish[i]
+      const mix=c===2?sharedBlend:sourceBlend
+      const shell=c===2?looseFinish:clusterWeight
+      const ridgeFinish=cloud.anatomyFinish[i]
+      const finish=lerp(cloud.shellFinish[i],ridgeFinish,looseFinish)
       let p:Point=[lerp(a[k],b[k],mix),lerp(a[k+1],b[k+1],mix),lerp(a[k+2],b[k+2],mix)]
       const knowledgeSource=Math.floor((seed*23%1)*SOURCES.length)
       let flightOpacity=1
@@ -247,10 +267,12 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       const source = sharedSource ? knowledgeSource : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
       const color = SOURCES[source].color
       ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):shell*finish>.72?rimColors[source]:color
+      if(looseFinish>0)ctx.fillStyle=tones[source][Math.round(clamp(ridgeFinish)*31)]
       const opacity=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*flightOpacity*coreOpacity*lerp(1,.40+.60*finish,shell)
       ctx.globalAlpha=bead>0?lerp(opacity,knowledgeSamples[beadSlot+3],bead):opacity
       const beadEmphasis=mark===1?(c===2?coreMarker:sourceMarker):1
-      const grain=(.52+beadEmphasis*(.61*mark**3+2.9*mark**34*clamp(v.scale/135)))*lerp(1,.48+.44*finish,shell)
+      const beadSize=2.9*mark**34*clamp(v.scale/135)*(1-.52*looseFinish)
+      const grain=(.52+beadEmphasis*(.61*mark**3+beadSize))*lerp(1,.48+.44*finish,shell)
       const light=mark===1?v.heroLights[c]:0
       if(light>0){
         ctx.fillStyle=`color-mix(in srgb,${color},#fff6dc ${Math.round(light*83)}%)`
@@ -258,15 +280,18 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
       }
       const beadRadius=(2.3+1.2*clamp(v.scale/135))*(v.orb?.cover ? .52 : 1)
       const radius=(onEdge?(visitedEdge?.72:.53):lerp(grain,beadRadius,bead))+light*3.6
+      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*(1+.22*looseFinish))*coverage
       ctx.beginPath()
-      ctx.arc(x,y,radius,0,Math.PI*2)
+      ctx.arc(x,y,radius*(1+.33*looseFinish),0,Math.PI*2)
       ctx.fill()
     }
     for(let i=0;i<a.length/3;i+=6){
       if(cloud.traits[i*4+1]!==1 && !(beadWeight>0 && cloud.knowledgeBeads[i]>0))drawParticle(i)
+      const extra=i+3
+      if(looseFinish>0 && extra<a.length/3 && cloud.traits[extra*4+1]!==1 && !(beadWeight>0 && cloud.knowledgeBeads[extra]>0))drawParticle(extra,looseFinish)
     }
-    if(beadWeight>0)KNOWLEDGE_LINKS.forEach(route=>route.beadIds.forEach(drawParticle))
-    cloud.anchorIds.forEach(drawParticle)
+    if(beadWeight>0)KNOWLEDGE_LINKS.forEach(route=>route.beadIds.forEach(i=>drawParticle(i)))
+    cloud.anchorIds.forEach(i=>drawParticle(i))
     ctx.globalAlpha=1
   }
 }
@@ -335,15 +360,26 @@ function overlay(world:HTMLElement){
   const paths=Array.from(svg.querySelectorAll('path'))
   const leaders=Array.from(svg.querySelectorAll<SVGPolylineElement>('.plot-leaders polyline'))
   const pins=Array.from(svg.querySelectorAll<SVGCircleElement>('circle.anchor-pin'))
+  const contactLayer=document.createElementNS('http://www.w3.org/2000/svg','g')
+  contactLayer.classList.add('source-contacts')
+  contactLayer.style.display='none'
+  const contacts=SOURCES.map(({color})=>{
+    const pin=document.createElementNS('http://www.w3.org/2000/svg','circle')
+    pin.style.fill=color
+    contactLayer.append(pin)
+    return pin
+  })
+  svg.append(contactLayer)
   const drawClusterLinks=clusterConnections(svg)
   const noteKey=Array(labels.length).fill('')
   return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,modelBlend:Float32Array,flows:Stream[],selectedCategory:number)=>{
     const notes:Note[]=[],traces:Trace[]=[]
     const anchored=(c:number)=>blendPoint(cloud.anchors[f.chapter][c],cloud.anchors[f.next][c],f.mix)
     const mobile=v.compact
+    const anatomy=f.chapter===SCENE.anatomy
     const connecting=f.chapter===SCENE.connected
-    const shellBuild=connecting?ramp(v.orb?.progress??f.t,0,CONNECTED_SHELL_BUILD):0
-    const shellWeight=shellBuild*(1-f.mix)
+    const shellWeight=v.shellProgress*(connecting?1-f.mix:1)
+    const compactLeaderWeight=anatomy?1:connecting?1-f.mix:0
     const note=(text:string,at:Point,dx=0,dy=0,accent?:string,swatch?:string)=>notes.push({text,at,dx,dy,accent,swatch})
     const shape=(at:Point,model:number,signal:number,alpha=1,w=.39,h=.23)=>{
       const [x,y,z]=at,cut=[.04,.12,.18,.08][model]
@@ -363,17 +399,21 @@ function overlay(world:HTMLElement){
       if(amount<.009)return
       traces.push({points:Array.from({length:13},(_,i)=>arcPoint(from,to,i/12*amount,lift)),color,opacity:.38+.49*amount,weight:1.25})
     }
-    if(f.chapter===SCENE.anatomy||f.chapter===SCENE.connected){
+    if(anatomy||connecting){
       const selected=demo?.chapter===SCENE.connected?demo.option:-1
-      SOURCES.forEach(({name,group,color},i)=>{
+      const sourceAnchors=SOURCES.map(({group})=>connecting&&f.mix>0?anchored(group)
+        :blendPoint(cloud.anchors[SCENE.anatomy][group],cloud.anchors[SCENE.connected][group],v.shellProgress))
+      const lowerPins=sourceAnchors.slice(2).map(anchor=>project(anchor,v)[1])
+      const lowerBaseline=Math.max(...lowerPins)
+      SOURCES.forEach(({name,color},i)=>{
         const side=i%2===0?-1:1
         const row=i<2?-1:1
         const halfLabel=labelHalfWidth(name,mobile)
-        const anchor=connecting&&f.mix>0?anchored(group)
-          :blendPoint(cloud.anchors[SCENE.anatomy][group],cloud.anchors[SCENE.connected][group],shellBuild)
-        const shellClearance=mobile?(row<0?.54:.76):.49
-        const clearance=lerp(mobile?.39:.46,shellClearance,shellWeight)
-        note(name,anchor,side*(halfLabel+v.scale*.32),row*v.scale*clearance,i===selected?color:undefined,color)
+        const anatomyClearance=mobile?(row<0?.60:.66):.46
+        const connectedClearance=mobile?(row<0?.54:.76):.49
+        const clearance=lerp(anatomyClearance,connectedClearance,shellWeight)
+        const lowerAlignment=row>0?(lowerBaseline-lowerPins[i-2])*(1-v.shellProgress):0
+        note(name,sourceAnchors[i],side*(halfLabel+v.scale*.32),row*v.scale*clearance+lowerAlignment,i===selected?color:undefined,color)
       })
     }
     const option=demo?.option??0
@@ -463,6 +503,9 @@ function overlay(world:HTMLElement){
     svg.setAttribute('viewBox',`0 0 ${v.width} ${v.height}`)
     ;(layer as HTMLElement).style.opacity=f.chapter===SCENE.anatomy?'1':f.alpha.toFixed(3)
     drawClusterLinks(f,v,selectedCategory)
+    const contactDisplay=anatomy?'':'none'
+    if(contactLayer.style.display!==contactDisplay)contactLayer.style.display=contactDisplay
+    if(anatomy)contactLayer.style.opacity=String(1-f.mix)
     labels.forEach((label,i)=>{
       const n=notes[i];label.hidden=!n
       const line=leaders[i],pin=pins[i]
@@ -470,6 +513,12 @@ function overlay(world:HTMLElement){
       const [x,y]=project(n.at,v)
       const halfLabel=labelHalfWidth(n.text,mobile)
       const callout=!!n.swatch
+      if(anatomy&&callout){
+        const contact=contacts[i]
+        contact.setAttribute('cx',x.toFixed(1))
+        contact.setAttribute('cy',y.toFixed(1))
+        contact.setAttribute('r',mobile?'2.3':'3.7')
+      }
       const margin=n.swatch ? halfLabel+(mobile?21:26) : 62
       const plot=v.productPlot
       const left=plot?plot.x-plot.width/2+halfLabel+6:margin
@@ -492,8 +541,8 @@ function overlay(world:HTMLElement){
       const side=Math.sign(n.dx),baseline=ty+(mobile?8:9)
       const inside=tx-side*(halfLabel+4),outside=tx+side*(halfLabel+2)
       // A compact label can span its own shell. Drop the leg near the pin without crossing the shell to reach the underline.
-      const knee=mobile&&callout&&shellWeight>0
-        ?lerp(inside,Math.max(Math.min(inside,outside),Math.min(Math.max(inside,outside),x+side*6)),shellWeight):inside
+      const knee=mobile&&callout&&compactLeaderWeight>0
+        ?lerp(inside,Math.max(Math.min(inside,outside),Math.min(Math.max(inside,outside),x+side*6)),compactLeaderWeight):inside
       const underline=knee===inside?`${outside},${baseline}`:`${outside},${baseline} ${inside},${baseline}`
       line.setAttribute('points',callout?`${x},${y} ${knee},${baseline} ${underline}`:`${x},${y} ${tx},${ty}`)
       pin.setAttribute('cx',String(n.swatch?tx-halfLabel-9:x));pin.setAttribute('cy',String(n.swatch?ty:y))
@@ -543,6 +592,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   let width=1,height=1,raf=0,last=0,born=0,active=true,lost=false
   let tier=0,frames=0,frameTime=0,fastFrames=0,healthySamples=0,fastCadence=false
   let ranges:{start:number;hold:number;end:number}[]=[]
+  let shellStart=0,shellEnd=1
   let headerHeight=0
   let mapStart=0,drawnScrollY=scrollY,drawnHash=location.hash
   let fieldLayouts:(ScreenBox|null)[]=[]
@@ -624,6 +674,9 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const panel=panels[i].offsetHeight
       return {start,hold:start+Math.max(150,r.height-panel),end:start+r.height}
     })
+    const anatomy=ranges[SCENE.anatomy],connected=ranges[SCENE.connected]
+    shellStart=lerp(anatomy.hold,anatomy.end,.36)
+    shellEnd=lerp(connected.start,connected.hold,CONNECTED_SHELL_BUILD)
     schedule()
   }
   function tick(now:number){
@@ -715,6 +768,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const graphWeight=chapter===SCENE.evidence ? 1-f.mix : f.next===SCENE.evidence ? f.mix : 0
     const graphProgress=cycleProgress(chapter===SCENE.evidence ? f.t : Number(chapter>SCENE.evidence))
     const v:View={
+      shellProgress:prefers.matches?Number(chapter>=SCENE.connected):ramp(scrollPosition,shellStart,shellEnd),
       width,height,compact,cx:f.x*width,cy:(f.y-.043*shortAction)*height,
       scale,
       yaw:staticMode?0:yaw+drift+heroOrbit,pitch:f.pitch+(staticMode?0:pitch),
@@ -738,10 +792,13 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const x=lerp(knowledgePlot.x,to.x,f.mix),y=lerp(knowledgePlot.y,to.y,f.mix)
       const width=lerp(knowledgePlot.width,to.width,f.mix),height=lerp(knowledgePlot.height,to.height,f.mix)
       const zoom=chapter===SCENE.connected?1+.052*ease(f.t)*(1-f.mix):1
-      v.cx=lerp(v.cx,x-(compact?0:width*.018),weight)
+      // The separated sources need room for leaders outside their wide profiles.
+      const separated=chapter===SCENE.anatomy||chapter===SCENE.connected?1-v.shellProgress:poseWeight(f,SCENE.anatomy)
+      const inset=compact?0:separated
+      v.cx=lerp(v.cx,x-(compact?0:width*(.018+.021*inset)),weight)
       v.cy=lerp(v.cy,y,weight)
       const lens=Math.min(width*(compact?.18:.192),height*lerp(.30,.275,poseWeight(f,SCENE.library)),175)
-      v.scale=lerp(v.scale,lens*zoom,weight)
+      v.scale=lerp(v.scale,lens*zoom*(1-.075*inset),weight)
     }
     const productFrom=productLayouts[chapter],productTo=productLayouts[f.next]
     const from=productFrom??productTo
@@ -776,7 +833,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const key=`${visibleChapter}:${heroAwake}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
     if(key!==state){onView(view);state=key}
     const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
-    const orbProgress=staticMode?1:f.t
+    const orbProgress=prefers.matches?1:f.t
     if(connected)handoffView=v
     const handoff=mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,connected,p=>project(p,v),
       prefers.matches,orbRadius(v),orbProgress)

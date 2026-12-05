@@ -1,5 +1,5 @@
 import { connectionTiming } from './choreography'
-import { CONNECTED_SHELL_BUILD, KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, KNOWLEDGE_LINK_RANGE } from './formations'
+import { KNOWLEDGE_BEAD_COUNT, KNOWLEDGE_LINKS, KNOWLEDGE_LINK_RANGE } from './formations'
 
 export const vertexShader = `#version 300 es
 precision highp float;
@@ -10,9 +10,12 @@ in vec2 aGraph;
 in float aLibrarySource;
 in float aKnowledgeBead;
 in float aShellFinish;
-uniform vec2 uSize, uCenter, uCategory;
+in float aRidgeFinish;
+uniform vec2 uSize, uCenter, uBlend;
+// Source material weight, selected group, loose-ridge material weight.
+uniform vec3 uCategory;
 uniform vec4 uRotation;
-uniform float uScale, uDpr, uBlend, uTime;
+uniform float uScale, uDpr, uTime, uRidgeDiameter;
 uniform vec4 uStreams[5], uOrigins[5];
 uniform float uLines[5];
 uniform vec2 uGraph;
@@ -21,6 +24,7 @@ uniform float uHeroIntake;
 uniform float uOrbCover;
 uniform vec3 uConnection;
 uniform vec3 uColors[4];
+uniform vec3 uRidgeColors[4];
 uniform float uLibraryWeight;
 uniform vec2 uAnchorEmphasis;
 uniform vec3 uClusterCenters[5];
@@ -44,10 +48,9 @@ vec3 knowledgePath(int source,float progress){
 void main() {
   int type = int(aTraits.x);
   int source = int(uLibraryWeight>0.0 && uLibraryWeight>=aTraits.z ? aLibrarySource : aTraits.w);
-  float shellForm = type==2 ? 0.0 : smoothstep(0.0,${CONNECTED_SHELL_BUILD},uConnection.x);
-  float shell = shellForm*uConnection.y;
-  float poseBlend = type!=2 && uConnection.z>0.0 ? shellForm : uBlend;
-  vec3 p = mix(aFrom,aTo,poseBlend);
+  float shell = type==2 ? uCategory.z : uCategory.x;
+  float finish = mix(aShellFinish,aRidgeFinish,uCategory.z);
+  vec3 p = mix(aFrom,aTo,type==2 ? uBlend.y : uBlend.x);
   float seed = aTraits.z;
   int knowledgeSource = int(fract(seed*23.0)*4.0);
   if(type==2 && uCategory.x>0.0 && uCategory.x>=seed) source = knowledgeSource;
@@ -66,7 +69,7 @@ void main() {
   }
   float anchor = step(1.0,aTraits.y);
   float phase = uTime * (0.22 + seed*0.16) + seed*74.0;
-  p += vec3(sin(phase),cos(phase*1.13),sin(phase*0.7)) * mix(.015,.004,uGraph.x) * (1.0-anchor);
+  p += vec3(sin(phase),cos(phase*1.13),sin(phase*0.7)) * mix(.015,.004,max(uGraph.x,uCategory.z)) * (1.0-anchor);
 
   vec4 route = uStreams[type];
   float join = 0.0;
@@ -123,7 +126,7 @@ void main() {
   float emphasis = mix(1.0,mix(.86,1.14,selected),step(0.0,uCategory.y)*uCategory.x);
   exposure = mix(exposure,clusterLight,uCategory.x)*emphasis;
   exposure *= 1.0 + uCategory.x*(type==2 ? .17 : .10);
-  float shellExposure = (.29+.95*aShellFinish+seed*.11)*mix(.83,1.16,front)*emphasis;
+  float shellExposure = (.29+.95*finish+seed*.11)*mix(.83,1.16,front)*emphasis;
   exposure = mix(exposure,shellExposure,shell);
   const vec3 mineralTint[4] = vec3[4](vec3(1.0,.71,.36),vec3(.32,.78,.92),vec3(1.0,.53,.49),vec3(.59,.61,.93));
   float tint = clamp(.15 + seed*.31 + p.y*.08,0.0,.48);
@@ -131,16 +134,21 @@ void main() {
   vec3 material = mix(uColors[source],mineralTint[source],tint);
   float beadEmphasis = mix(1.0,type==2 ? uAnchorEmphasis.y : uAnchorEmphasis.x,anchor);
   vColor = material * mix(exposure,1.24,anchor*beadEmphasis);
+  vec3 ridgePigment = uRidgeColors[source]*(.30+.99*aRidgeFinish)*mix(.94,1.05,front);
+  vColor = mix(vColor,ridgePigment,uCategory.z);
   vColor = mix(vColor,mineralTint[source],join*.75);
   float grain = 1.23 + 1.88*pow(aTraits.y,4.0)*beadEmphasis;
   float bead = mix(7.0*pow(aTraits.y,74.0),8.8*pow(aTraits.y,68.0),uCategory.x) + 4.0*anchor;
+  bead *= 1.0 - .52*uCategory.z;
   float lens = clamp(uScale/135.0,.43,1.08);
   float diameter = (grain*mix(.67,1.0,lens) + bead*lens*beadEmphasis) * mix(.84,1.09,front) * perspective;
   diameter += join*1.10;
   diameter = mix(diameter,max(diameter,2.7),intakePresence);
   vAlpha = (.54+front*.34+seed*.10) * (1.0-streamFade)*flightOpacity;
-  diameter *= mix(1.0,.48+.45*aShellFinish,shell);
-  vAlpha *= mix(1.0,.44+.56*aShellFinish,shell);
+  diameter *= mix(1.0,.48+.45*finish,shell);
+  vAlpha *= mix(1.0,.44+.56*finish,shell);
+  diameter *= mix(1.0,uRidgeDiameter,uCategory.z);
+  vAlpha = min(1.0,vAlpha*(1.0+.22*uCategory.z));
   float light = anchor*uHeroLights[type];
   vColor = mix(vColor,vec3(1.0,.96,.84),light*.90);
   diameter += light*8.0*lens;
