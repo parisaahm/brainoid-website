@@ -51,6 +51,12 @@ const steps: Step[] = [
 const travelPerLayer = 46
 const openingFraction = .65
 const stepId = (index: number) => 'meeting-layer-' + (index + 1)
+const layerIndex = (progress: number) => Math.max(0, Math.min(steps.length - 1, Math.round(progress)))
+
+function layerFromHash(fragment: string) {
+  const match = /^#meeting-layer-([1-5])$/.exec(fragment)
+  return match ? Number(match[1]) - 1 : null
+}
 
 // Each native-scroll interval opens a layer, then holds its final pose for reading.
 function stackProgress(beat: number) {
@@ -61,65 +67,93 @@ function stackProgress(beat: number) {
 }
 
 export function MeetingLayers() {
+  const interactive = typeof document !== 'undefined'
   const stage = useRef<HTMLDivElement>(null)
-  const playback = useRef<ReturnType<typeof createMeetingPlayback> | null>(null)
   const initialLayerAligned = useRef(false)
   const [pinned, setPinned] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const activeIndex = Math.round(progress)
+  const [progress, setProgress] = useState(() => interactive ? layerFromHash(location.hash) ?? 0 : 0)
+  const activeIndex = layerIndex(progress)
 
   useEffect(() => {
     const hold = stage.current!
     const section = hold.parentElement!
     const panel = hold.querySelector<HTMLElement>('.meeting-panel')!
-    const articles = [...hold.querySelectorAll<HTMLElement>('[data-meeting-step]')]
+    const nav = hold.querySelector<HTMLElement>('.meeting-index nav')!
     const motion = matchMedia('(prefers-reduced-motion: no-preference)')
     const player = createMeetingPlayback({
       count: steps.length, opening: openingFraction,
       draw: beat => setProgress(stackProgress(beat)),
     })
-    playback.current = player
-    let bounds = { start: 0, interval: 1, articleStarts: [] as number[], pin: false }
+    let bounds = { start: 0, interval: 1, pin: false }
+    let selectedLayer = layerFromHash(location.hash)
     let near = false
     let frame = 0
 
     function update() {
-      if (bounds.pin) {
-        const beat = (window.scrollY - bounds.start) / bounds.interval
-        const visible = !document.hidden && beat >= -.65 && beat <= steps.length + .12
-        player.sync(beat, visible, location.hash)
-      } else {
-        player.reset(true)
-        const reached = bounds.articleStarts.filter(top => window.scrollY + 1 >= top).length
-        setProgress(Math.max(0, reached - 1))
+      if (!bounds.pin) return
+      const beat = (window.scrollY - bounds.start) / bounds.interval
+      if (!motion.matches) {
+        setProgress(selectedLayer ?? layerIndex(Math.floor(beat)))
+        return
       }
+      const visible = !document.hidden && beat >= -.65 && beat <= steps.length + .12
+      player.sync(beat, visible, location.hash)
     }
 
     function measure() {
       // Stack all facts in one grid cell to test the tallest layer at the current text size.
-      section.toggleAttribute('data-meeting-pinned', motion.matches)
+      section.setAttribute('data-meeting-pinned', '')
       const available = parseFloat(getComputedStyle(panel).minHeight)
-      const pin = motion.matches && panel.offsetHeight <= available + 1
+      const pin = panel.offsetHeight <= available + 1
       section.toggleAttribute('data-meeting-pinned', pin)
       const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+      const fitChanged = bounds.pin !== pin
       bounds = {
         start: scrollY + hold.getBoundingClientRect().top - header,
         interval: Math.max(1, (hold.offsetHeight - panel.offsetHeight) / steps.length),
-        articleStarts: pin ? [] : articles.map(article => scrollY + article.getBoundingClientRect().top - header),
         pin,
       }
+      if (fitChanged && !pin) player.reset(true)
+      if (fitChanged && selectedLayer !== null) selectLayer(selectedLayer)
+      if (!pin) setProgress(layerIndex)
       setPinned(pin)
       update()
     }
     function schedule() {
       if (near && !frame) frame = requestAnimationFrame(() => { frame = 0; update() })
     }
+    function selectLayer(index: number) {
+      selectedLayer = index
+      if (motion.matches && bounds.pin) player.select(index)
+      else setProgress(index)
+    }
     function navigate() {
+      const index = layerFromHash(location.hash)
+      if (index !== null) {
+        selectLayer(index)
+        if (near) update()
+        return
+      }
+      selectedLayer = null
       player.reset(location.hash === '#meeting-layers')
+      if (!bounds.pin && location.hash === '#meeting-layers') setProgress(0)
       if (near) update()
     }
+    function selectOnClick(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      const link = event.target instanceof Element ? event.target.closest('a[href]') : null
+      const index = link instanceof HTMLAnchorElement ? layerFromHash(link.hash) : null
+      if (index !== null) selectLayer(index)
+    }
+    function motionChange() {
+      player.reset(true)
+      if (selectedLayer !== null) selectLayer(selectedLayer)
+      update()
+    }
     function handoffPosition() {
-      if (!bounds.pin) return null
+      if (!near || !bounds.pin) return null
+      selectedLayer = null
+      if (!motion.matches) return null
       const beat = player.takeScroll()
       if (beat === null) return null
       const raw = (window.scrollY - bounds.start) / bounds.interval
@@ -146,7 +180,10 @@ export function MeetingLayers() {
       if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(event.key)) takeScroll()
     }
     function pointerdown(event: PointerEvent) {
-      if (near && bounds.pin && (event.clientX >= document.documentElement.clientWidth || event.button === 1)) player.pause()
+      if (near && bounds.pin && (event.clientX >= document.documentElement.clientWidth || event.button === 1)) {
+        selectedLayer = null
+        player.pause()
+      }
     }
     function focusReading(event: FocusEvent) {
       if (event.target instanceof Element && event.target.closest('.meeting-sources')) player.pause()
@@ -166,7 +203,7 @@ export function MeetingLayers() {
     observer.observe(panel)
     const experience = hold.closest('.experience')
     if (experience) observer.observe(experience)
-    motion.addEventListener('change', measure)
+    motion.addEventListener('change', motionChange)
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('hashchange', navigate)
@@ -175,12 +212,14 @@ export function MeetingLayers() {
     window.addEventListener('pointerdown', pointerdown)
     document.addEventListener('visibilitychange', update)
     panel.addEventListener('focusin', focusReading)
+    nav.addEventListener('click', selectOnClick)
     measure()
+    navigate()
     return () => {
       cancelAnimationFrame(frame)
       proximity.disconnect()
       observer.disconnect()
-      motion.removeEventListener('change', measure)
+      motion.removeEventListener('change', motionChange)
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('hashchange', navigate)
@@ -190,52 +229,67 @@ export function MeetingLayers() {
       window.removeEventListener('pointerdown', pointerdown)
       document.removeEventListener('visibilitychange', update)
       panel.removeEventListener('focusin', focusReading)
+      nav.removeEventListener('click', selectOnClick)
       player.stop()
-      playback.current = null
     }
   }, [])
 
-  // A deep link can first land on the static article before its sticky stop exists.
+  // Fonts above the selector can move the marker after the first anchor jump.
   useEffect(() => {
-    if (!pinned || initialLayerAligned.current) return
-    initialLayerAligned.current = true
-    const id = location.hash.slice(1)
-    if (!/^meeting-layer-[1-5]$/.test(id)) return
+    if (initialLayerAligned.current) return
+    const hash = location.hash
+    if (layerFromHash(hash) === null) {
+      initialLayerAligned.current = true
+      return
+    }
     let cancelled = false
     let frame = 0
     function align() {
-      if (!cancelled && location.hash.slice(1) === id) {
-        document.getElementById(id)?.scrollIntoView({ behavior: 'instant', block: 'start' })
+      if (!cancelled && location.hash === hash) {
+        document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'instant', block: 'start' })
       }
     }
-    const cancel = () => { cancelled = true; cancelAnimationFrame(frame) }
+    function cancel() {
+      initialLayerAligned.current = true
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
     window.addEventListener('wheel', cancel, { passive: true, once: true })
     window.addEventListener('pointerdown', cancel, { once: true })
+    window.addEventListener('touchstart', cancel, { passive: true, once: true })
     window.addEventListener('keydown', cancel, { once: true })
     frame = requestAnimationFrame(align)
-    void document.fonts.ready.then(() => { if (!cancelled) frame = requestAnimationFrame(align) })
+    void document.fonts.ready.then(() => {
+      if (!cancelled) frame = requestAnimationFrame(() => {
+        align()
+        initialLayerAligned.current = true
+      })
+    })
     return () => {
-      cancel()
+      cancelled = true
+      cancelAnimationFrame(frame)
       window.removeEventListener('wheel', cancel)
       window.removeEventListener('pointerdown', cancel)
+      window.removeEventListener('touchstart', cancel)
       window.removeEventListener('keydown', cancel)
     }
   }, [pinned])
 
   const layout = {
     '--meeting-travel': travelPerLayer * steps.length + 'svh',
-    '--meeting-fact-opacity': 1 - .5 * Math.abs(progress - activeIndex),
+    '--meeting-fact-opacity': 1 - .5 * Math.abs(Math.max(0, progress) - activeIndex),
   } as CSSProperties
-  return <section id="meeting-layers" className="meeting-layers" data-meeting-active={activeIndex + 1} aria-labelledby="hero-title">
+  return <section id="meeting-layers" className="meeting-layers" data-meeting-active={activeIndex + 1}
+    data-meeting-interactive={interactive || undefined} aria-labelledby="hero-title">
     <div ref={stage} className="meeting-stage" style={layout}>
       <div className="meeting-stops" aria-hidden="true">
-        {steps.map((_, i) => <span key={i} id={pinned ? stepId(i) : undefined}
-          style={{ top: 'calc(' + ((i + openingFraction + .07) * travelPerLayer) + 'svh + 3px)' }}/>)}
+        {steps.map((_, i) => <span key={i} id={interactive ? stepId(i) : undefined}
+          style={{ top: pinned ? `calc(${(i + openingFraction + .07) * travelPerLayer}svh + 3px)` : 0 }}/>)}
       </div>
       <div className="meeting-panel">
         <div className="meeting-index">
           <h3 id="hero-title">Five layers, one app.</h3>
-          <nav aria-label="Product layers" onClick={() => playback.current?.reset()}>
+          <nav aria-label="Product layers">
             <ol aria-labelledby="hero-title" role="list">
               {steps.map((_, i) => <li key={i}>
                 <a href={'#' + stepId(i)} aria-current={activeIndex === i ? 'step' : undefined}>
@@ -249,8 +303,8 @@ export function MeetingLayers() {
         <div className="meeting-visual"><KnowledgeStack activeIndex={activeIndex} progress={progress}/></div>
         <div className="meeting-details">
           {steps.map(({ tools, body, sources }, i) =>
-            <article key={i} id={pinned ? undefined : stepId(i)} className="meeting-step" data-meeting-step={i + 1}
-              data-meeting-current={activeIndex === i ? '' : undefined} inert={pinned && i !== activeIndex}
+            <article key={i} id={interactive ? undefined : stepId(i)} className="meeting-step" data-meeting-step={i + 1}
+              data-meeting-current={activeIndex === i ? '' : undefined} inert={interactive && i !== activeIndex}
               aria-labelledby={'meeting-title-' + (i + 1)}>
               <h4 id={'meeting-title-' + (i + 1)}>{comparisonLayers[i].name}</h4>
               <ul className="meeting-tools" role="list">

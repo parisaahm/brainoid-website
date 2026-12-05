@@ -12,7 +12,7 @@ export function createMeetingPlayback({ count, opening, draw }: PlaybackOptions)
   let playing = false
   let armed = true
   let readerPaused = false
-  let lastFragment = ''
+  let held = false
   let timer = 0
   let frame = 0
   let handoff: { at: number; pose: number } | null = null
@@ -36,12 +36,12 @@ export function createMeetingPlayback({ count, opening, draw }: PlaybackOptions)
     return handoff.pose + (count - handoff.pose) * (at - handoff.at) / (count - handoff.at)
   }
 
-  function play(singleLayer?: number) {
+  function play() {
     stop()
     armed = false
     readerPaused = false
     playing = true
-    const first = singleLayer ?? (pose >= count - 1 + opening ? 0 : Math.floor(pose))
+    const first = pose >= count - 1 + opening ? 0 : Math.floor(pose)
 
     function open(index: number, from: number) {
       const end = index + opening
@@ -52,7 +52,7 @@ export function createMeetingPlayback({ count, opening, draw }: PlaybackOptions)
         show(from + (end - from) * t)
         if (t < 1) {
           frame = requestAnimationFrame(tick)
-        } else if (singleLayer !== undefined || index === count - 1) {
+        } else if (index === count - 1) {
           handoff = { at: physical, pose }
           stop()
         } else {
@@ -62,14 +62,21 @@ export function createMeetingPlayback({ count, opening, draw }: PlaybackOptions)
       frame = requestAnimationFrame(tick)
     }
 
-    const from = singleLayer !== undefined ? first + opening * .52
-      : Math.min(first + opening, Math.max(first, pose >= count - 1 + opening ? 0 : pose))
+    const from = Math.min(first + opening, Math.max(first, pose >= count - 1 + opening ? 0 : pose))
     open(first, from)
+  }
+
+  function select(index: number) {
+    stop()
+    armed = false
+    held = true
+    show(index + opening)
   }
 
   function pause() {
     armed = false
     readerPaused = true
+    held = false
     handoff = { at: physical, pose }
     stop()
   }
@@ -78,24 +85,30 @@ export function createMeetingPlayback({ count, opening, draw }: PlaybackOptions)
     stop()
     inView = false
     handoff = null
-    lastFragment = ''
+    held = false
     if (reenter && !readerPaused) armed = true
   }
 
   // After playback, native scrolling should continue from the visible layer,
   // even if the reader has watched the whole sequence without scrolling.
   function takeScroll() {
-    if (!inView || (!playing && !handoff)) return null
+    if (!inView || (!playing && !handoff && !held)) return null
+    const at = held && physical >= pose && physical < Math.floor(pose) + 1 ? physical : pose
     stop()
+    held = false
     handoff = null
-    physical = pose
-    return pose
+    physical = at
+    return at
   }
 
   function sync(raw: number, visible: boolean, fragment: string) {
     const at = Math.max(0, Math.min(count, raw))
     const previous = physical
     physical = at
+    if (held) {
+      inView = visible
+      return
+    }
     if (!visible) {
       if (inView) reset(raw < 0 || raw > count)
       inView = false
@@ -110,19 +123,11 @@ export function createMeetingPlayback({ count, opening, draw }: PlaybackOptions)
     const moved = Math.abs(at - previous) > .0001
     if (entered || moved || !handoff) show(scrub(at))
 
-    const direct = /^#meeting-layer-([1-5])$/.exec(fragment)
-    if (direct) {
-      const index = Number(direct[1]) - 1
-      if (fragment !== lastFragment && at >= index + opening && at < index + 1) {
-        lastFragment = fragment
-        window.clearTimeout(timer)
-        timer = window.setTimeout(() => play(index), 100)
-      }
-    } else if (armed && (entered || moved)) {
+    if (armed && !/^#meeting-layer-[1-5]$/.test(fragment) && (entered || moved)) {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => play(), 240)
     }
   }
 
-  return { sync, stop, pause, reset, takeScroll }
+  return { sync, stop, select, pause, reset, takeScroll }
 }

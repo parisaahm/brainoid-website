@@ -19,6 +19,7 @@ function sampleCloud(lobes: readonly Lobe[], index: number) {
   }
   const paths = speckSizes.map(() => '')
   const beads: { x: number; y: number; radius: number }[] = []
+  const arrivals: [number, number][] = []
   for (let i = 0; i < 290; i++) {
     const choice = sample()
     const [cx, cy, rx, ry] = lobes[choice < .46 ? 0 : choice < .78 ? 1 : 2]
@@ -33,12 +34,14 @@ function sampleCloud(lobes: readonly Lobe[], index: number) {
     const lighting = depth * .41 - nx * .14 - ny * .26 + sample() * .51
     const bucket = Math.max(0, Math.min(3, Math.floor(lighting * 4)))
     paths[bucket] += `M${x.toFixed(1)} ${y.toFixed(1)}h.01`
+    if (i % 5 === 0) arrivals.push([x, y])
     if (i % 63 === 15 && depth > .3) beads.push({ x, y, radius: 1.36 + sample() * .6 })
   }
-  return { paths, beads }
+  return { paths, beads, arrivals }
 }
 
 const clouds = formations.map(sampleCloud)
+export const sourceCloudArrivals = clouds.map(({ arrivals }) => arrivals)
 
 export function SourceParticleCloud({ index, compact }: { index: number; compact: boolean }) {
   const gradient = useId()

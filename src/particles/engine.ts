@@ -10,6 +10,7 @@ import { fragmentShader, vertexShader } from './shaders'
 import { cycleProgress, cycleVertices } from './research-graph'
 import { streams, type Stream } from './staging'
 import { createFieldworkScroll } from './fieldwork-scroll'
+import { createMapHandoff } from './map-handoff'
 import { createMeetingBackdrop } from './meeting-camera'
 
 export type DemoView = { chapter: DemoChapter; step: number; option: number; ready: boolean; manual: boolean }
@@ -459,6 +460,7 @@ function overlay(world:HTMLElement){
 export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElement,track:HTMLElement,onView:(v:StoryView)=>void){
   const cloud=makeCloud(),world=canvas.parentElement!
   const drawStill=fallback(stillCanvas,cloud),drawOverlay=overlay(world)
+  const mapHandoff=createMapHandoff(track,cloud)
   const sections=[...track.querySelectorAll<HTMLElement>('[data-chapter]')]
   const fieldSections=[...track.querySelectorAll<HTMLElement>('.fieldwork-section')].filter(section=>Object.hasOwn(fieldworkCameraById,section.id))
   const fieldworkShots=fieldSections.map(section=>fieldworkCameraById[section.id])
@@ -488,6 +490,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   let headerHeight=0
   let fieldLayouts:(ScreenBox|null)[]=[]
   let heroLayout:HeroLayout|null=null
+  let handoffView:View|null=null
   let evidenceLayout:ScreenBox|null=null
   let knowledgeLayouts:(ScreenBox|null)[]=[]
   let productLayouts:(ScreenBox|null)[]=[]
@@ -529,6 +532,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       return {x:left+width/2,y:inset+top-panel.getBoundingClientRect().top+height/2,width,height}
     }
     headerHeight=inset
+    mapHandoff?.measure(inset)
     meetingBackdrop?.measure(inset)
     fieldScroll.measure(inset)
     fieldLayouts=fieldVisuals.map((node,i)=>{
@@ -559,6 +563,10 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const found=ranges.findIndex(r=>scrollPosition<r.end)
     if(found<0&&!field){
       world.classList.add('outside')
+      const view=handoffView
+      // The foreground split can settle on the map's first stop after the
+      // background world has finished its Connected chapter.
+      if(view && mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,!prefers.matches,p=>project(p,view)).settling)schedule()
       return
     }
     world.classList.remove('outside')
@@ -693,6 +701,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const key=`${visibleChapter}:${heroAwake}:${demo?.step}:${demo?.option}:${demo?.ready}:${demo?.manual}:${cycle.visited}:${cycle.closed}`
     if(key!==state){onView(view);state=key}
     const selectedCategory=demo?.chapter===SCENE.connected?SOURCE_IDS[demo.option]:-1
+    if(leaving&&!field)handoffView=v
+    const handoff=mapHandoff?.draw(now,scrollPosition,width,height,headerHeight,leaving&&!prefers.matches,p=>project(p,v))
     let material=f, opacity=1
     const entry=field ? ease(field.entry) : 0
     if(field){
@@ -713,6 +723,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       material={...f,next:SCENE.living,mix:entry,alpha:1-ramp(entry,0,.65)}
       opacity*=meetingBackdrop?.visibility(scrollY,height) ?? 1
     }
+    opacity*=handoff?.opacity ?? 1
+    if(handoff?.settling)schedule()
     world.classList.toggle('fieldwork-camera',entry>0)
     const alpha=opacity.toFixed(3)
     if(world.style.opacity!==alpha)world.style.opacity=alpha
@@ -753,7 +765,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   const observer=new IntersectionObserver(([e])=>{
     active=e.isIntersecting
     if(active)onVisibilityChange()
-    else world.classList.add('outside')
+    else {world.classList.add('outside');mapHandoff?.reset()}
   })
   const size=new ResizeObserver(measure)
   function loss(e:Event){e.preventDefault();lost=true;schedule()}
@@ -779,6 +791,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     schedule()
   }, dispose(){
     cancelAnimationFrame(raf);engine?.dispose();observer.disconnect();size.disconnect()
+    mapHandoff?.dispose()
     removeEventListener('scroll',schedule);removeEventListener('resize',measure);removeEventListener('pointermove',onPointer)
     prefers.removeEventListener('change',schedule);document.removeEventListener('visibilitychange',onVisibilityChange)
     canvas.removeEventListener('webglcontextlost',loss);canvas.removeEventListener('webglcontextrestored',restore)
