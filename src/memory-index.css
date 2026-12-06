@@ -1,23 +1,23 @@
 .memory-index-selected {
+  --memory-recall-pose: translate(6px, -14px) rotate(18deg) scale(1.04, .92);
   transform-origin: 0 0;
-  transform: rotate(0deg) scale(1);
 }
 
 .memory-index-selected-face { opacity: .58; }
 .memory-index-selected-grains { opacity: .53; }
 .memory-index-selected-rim { opacity: .62; }
 
-.memory-index[data-open] .memory-index-selected { transform: rotate(18deg) scale(1.04, .92); }
 .memory-index[data-open] .memory-index-selected-face,
 .memory-index[data-open] .memory-index-selected-grains,
 .memory-index[data-open] .memory-index-selected-rim { opacity: 1; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .memory-index:not([data-overview]) .memory-index-selected {
-    transition: transform .49s cubic-bezier(.24, .71, .25, 1);
-  }
 
   .memory-index:not([data-overview]) :is(.memory-index-selected-face, .memory-index-selected-grains, .memory-index-selected-rim) {
     transition: opacity .34s ease-out;
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .memory-index[data-open] .memory-index-selected { transform: var(--memory-recall-pose); }
 }

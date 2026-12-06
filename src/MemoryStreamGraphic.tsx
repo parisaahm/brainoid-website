@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { EMPLOYEES } from './knowledge'
 import { animateMemoryCard, MemoryIndex, memoryIndexPorts } from './MemoryIndex'
 import { createGrainConnections } from './particles/grain-connections'
@@ -209,6 +209,18 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
   }
 }
 
+function playCycles(play: () => (() => void) | undefined) {
+  let stop = play()
+  const timer = window.setInterval(() => {
+    stop?.()
+    stop = play()
+  }, 4000)
+  return () => {
+    window.clearInterval(timer)
+    stop?.()
+  }
+}
+
 export function MemoryStreamGraphic({ step, active, compact = false, overview = false, replay = 0 }: {
   step: number; active: boolean; compact?: boolean; overview?: boolean; replay?: number;
 }) {
@@ -219,13 +231,13 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
   const glints = useRef<SVGGElement>(null)
   const transfer = useRef<SVGGElement>(null)
   const cues = stepCues[step] ?? stepCues[0]
-  const motionCues = overview ? employeeExchange : cues
   const redrawGrains = useRef<() => void>(() => {})
   const grainOpacity = useRef<readonly number[]>([])
   const hubFocused = !overview && step === 0
-  const memoryFocused = !overview && step === 1
-  const employeeFocused = !overview && step === 2
-  const transfersMemory = overview || employeeFocused
+  const recalling = step === 1
+  const memoryFocused = !overview && recalling
+  const training = step === 2
+  const employeeFocused = !overview && training
   const applicationsFocused = !overview && step === 3
   const labelOpacity = (focused: boolean) => focused || overview ? 1 : .78
 
@@ -294,23 +306,52 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     redrawGrains.current()
   }, [compact, cues, layout, overview])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const svg = graphic.current
     const layer = glints.current
     const transferLayer = transfer.current
-    if (!active || !svg || !layer || !transferLayer || !motionCues.length) return
+    const leaf = svg?.querySelector<SVGGElement>('[data-memory-leaf="selected"]')
+    if (!leaf || !svg || !layer || !transferLayer) return
+    if (!recalling && !training) leaf.style.removeProperty('transform')
+    if (!active) return
     const preference = matchMedia('(prefers-reduced-motion: reduce)')
     const pan = overview ? svg.closest('.how-it-pan') : null
-    const lowerArc = pan ? svg.querySelector<SVGPathElement>('path[data-edge="hub-employee"]') : null
+    const lowerArc = pan && training ? svg.querySelector<SVGPathElement>('path[data-edge="hub-employee"]') : null
     const midpoint = lowerArc?.getPointAtLength(lowerArc.getTotalLength() / 2)
-    const upperArc = pan ? svg.querySelector<SVGPathElement>('path[data-edge="memory-employee"]') : null
+    const upperArc = pan && training ? svg.querySelector<SVGPathElement>('path[data-edge="memory-employee"]') : null
     const takeoff = upperArc?.getPointAtLength(0)
     const arrival = upperArc?.getPointAtLength(upperArc.getTotalLength())
+    const lights = cues.filter(cue => cue.edge !== 'memory-employee')
+    const orb = step === 0 ? svg.querySelector<SVGImageElement>('[data-memory-field] image') : null
     let inView = false
     let glintsInView = false
     let cardInView = false
     let stopGlints: (() => void) | undefined
     let stopCard: (() => void) | undefined
+
+    const playSignals = () => {
+      const pulse = orb?.animate([
+        { transform: 'scale(1)', filter: 'brightness(1)' },
+        { transform: 'scale(1.04)', filter: 'brightness(1.18)' },
+        { transform: 'scale(1)', filter: 'brightness(1)' },
+      ], { duration: 2200, easing: 'ease-in-out' })
+      const from = recalling ? getComputedStyle(leaf).transform : 'none'
+      const recall = recalling ? leaf.animate([
+        { transform: from },
+        { transform: 'none', offset: from === 'none' ? 0 : .38 },
+        { transform: 'var(--memory-recall-pose)' },
+      ], { duration: 1030, easing: 'ease-in-out', fill: 'forwards' }) : undefined
+      const stopLights = lights.length ? animateGlints(svg, layer, lights, id, compact) : undefined
+      return () => {
+        pulse?.cancel()
+        if (recall) {
+          // Training must pick up the card exactly where Recall left it, even mid-lift.
+          leaf.style.transform = getComputedStyle(leaf).transform
+          recall.cancel()
+        }
+        stopLights?.()
+      }
+    }
 
     function pointInView(point: DOMPoint | undefined, margin: number) {
       if (!pan || !point) return true
@@ -327,16 +368,21 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
       if (showGlints !== glintsInView) {
         glintsInView = showGlints
         stopGlints?.()
-        const lights = transfersMemory ? motionCues.filter(cue => cue.edge !== 'memory-employee') : motionCues
-        stopGlints = showGlints ? animateGlints(svg, layer, lights, id, compact) : undefined
+        stopGlints = showGlints ? playCycles(playSignals) : undefined
       }
       // Let a reader pan to both ends of the route before playing it in the enlarged diagram.
-      const showCard = visible && transfersMemory && pointInView(takeoff, 26) && pointInView(arrival, 32)
+      const showCard = visible && training && pointInView(takeoff, 26) && pointInView(arrival, 32)
       if (showCard !== cardInView) {
         cardInView = showCard
         stopCard?.()
-        stopCard = showCard ? animateMemoryCard(svg, transferLayer, compact) : undefined
+        stopCard = showCard ? playCycles(() => {
+          const stop = animateMemoryCard(svg, transferLayer, compact)
+          // The traveling copy has captured the pose. Restock its slot behind it.
+          leaf.style.removeProperty('transform')
+          return stop
+        }) : undefined
       }
+      if (preference.matches) leaf.style.removeProperty('transform')
     }
 
     const intersection = new IntersectionObserver(([entry]) => {
@@ -359,7 +405,7 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
       stopGlints?.()
       stopCard?.()
     }
-  }, [active, compact, id, motionCues, overview, replay, transfersMemory])
+  }, [active, compact, cues, id, overview, recalling, replay, step, training])
 
   return <svg ref={graphic} className={`how-it-graphic how-it-graphic-${compact ? 'compact' : 'wide'} memory-stream`}
     viewBox={layout.viewBox} data-frame={overview ? 'overview' : compact ? 'compact' : 'wide'}
@@ -385,7 +431,7 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
       </g>
     </g>
     <g className="stream-nodes" aria-hidden="true">
-      <MemoryIndex focused={memoryFocused} position={layout.memory} overview={overview}/>
+      <MemoryIndex focused={memoryFocused} position={layout.memory} overview={overview} recalling={recalling}/>
       <VirtualComputer focused={employeeFocused} position={layout.employee} overview={overview}/>
     </g>
     <g className="stream-glints" ref={glints} aria-hidden="true" pointerEvents="none"/>

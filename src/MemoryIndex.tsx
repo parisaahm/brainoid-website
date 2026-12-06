@@ -6,12 +6,19 @@ type GrainBed = { x: number; y: number; width: number; rise: number; height: num
 
 export const memoryIndexPorts = { request: [-42, -28], delivery: [45, -19], recall: [-11.5, -21.9] } as const
 
-const standingFace = 'M-62 -12 Q-62 -16 -57 -19 L-15 -42 Q-9 -45 -9 -39 V-9 Q-9 -5 -14 -2 L-56 22 Q-62 26 -62 20 Z'
-const standingRim = 'M-61 -12 Q-61 -16 -56 -18 L-15 -41 Q-10 -43 -10 -39'
-const selectedFace = 'M-52 9 Q-52 3 -48 -2 L-5 -35 Q0 -39 0 -33 V0 Q0 3 -4 6 L-47 31 Q-52 34 -52 29 Z'
-const selectedRim = 'M-51 10 Q-51 3 -47 -1 L-5 -34 Q-1 -37 -1 -33'
+// The cards are seen from the side in the stack and face the reader in flight.
+function selectedOutline(front: number) {
+  const y = (stack: number, level: number) => stack + (level - stack) * front
+  return {
+    face: `M-62 ${y(-12, -21)} Q-62 ${y(-16, -26)} -57 ${y(-19, -26)} L-15 ${y(-42, -26)}` +
+      ` Q-9 ${y(-45, -26)} -9 ${y(-39, -20)} V${y(-9, 3)} Q-9 ${y(-5, 8)} -14 ${y(-2, 8)}` +
+      ` L-56 ${y(22, 8)} Q-62 ${y(26, 8)} -62 ${y(20, 2)} Z`,
+    rim: `M-61 ${y(-12, -21)} Q-61 ${y(-16, -25)} -56 ${y(-18, -25)}` +
+      ` L-15 ${y(-41, -25)} Q-10 ${y(-43, -25)} -10 ${y(-39, -20)}`,
+  }
+}
+const { face: standingFace, rim: standingRim } = selectedOutline(0)
 const standingBed: GrainBed = { x: -61, y: -16, width: 51, rise: 25, height: 38 }
-const selectedBed: GrainBed = { x: -51, y: 2, width: 50, rise: 37, height: 42 }
 
 const leaves = [
   { x: 0, y: 0, face: '#322831', rim: '#9d7965', grain: '#dda46f' },
@@ -39,7 +46,7 @@ function texture(seed: number, bed: GrainBed, count: number) {
 }
 
 const standingTextures = leaves.map((_, index) => texture(8183 + 263 * index, standingBed, 292))
-const liftedTexture = texture(102337, selectedBed, 530)
+const liftedTexture = texture(102337, standingBed, 530)
 
 function GrainBed({ pattern, color }: { pattern: ReturnType<typeof texture>; color: string }) {
   return <g fill="none" strokeLinecap="round" stroke={color}>
@@ -69,29 +76,45 @@ export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compac
   const travelScale = widthScale * (compact ? .76 : .62)
   const card = source.cloneNode(true) as SVGGElement
   card.removeAttribute('class')
+  // The captured source matrix already includes the pose saved by Recall.
+  card.style.removeProperty('transform')
   card.removeAttribute('data-memory-leaf')
   card.querySelector('[data-memory-anchor]')?.remove()
   card.setAttribute('data-memory-transfer', '')
   card.querySelectorAll<SVGElement>('.memory-index-selected-face, .memory-index-selected-grains, .memory-index-selected-rim')
     .forEach(item => { item.style.opacity = '1' })
 
+  const face = card.querySelector<SVGPathElement>('.memory-index-selected-face')!
+  const bevel = face.previousElementSibling!
+  const rim = card.querySelector<SVGPathElement>('.memory-index-selected-rim')!
+  const grains = card.querySelector<SVGGElement>('.memory-index-selected-grains')!
+  const clip = svg.querySelector<SVGClipPathElement>('clipPath[id$="-selected"]')!.cloneNode(true) as SVGClipPathElement
+  clip.id += '-flight'
+  card.prepend(clip)
+  grains.setAttribute('clip-path', `url(#${clip.id})`)
+
+  let frontFacing = false
+  function turnToFront(progress: number) {
+    if (frontFacing) return
+    const outline = selectedOutline(progress)
+    face.setAttribute('d', outline.face)
+    bevel.setAttribute('d', outline.face)
+    rim.setAttribute('d', outline.rim)
+    clip.firstElementChild!.setAttribute('d', outline.face)
+    const shear = standingBed.rise / standingBed.width * progress
+    grains.firstElementChild!.setAttribute('transform', `matrix(1 ${shear} 0 1 0 ${-shear * center.x})`)
+    frontFacing = progress === 1
+  }
+
   const pointAt = (distance: number) => route.getPointAtLength(distance)
   function place(x: number, y: number, scaleX: number, scaleY: number, tilt: number, opacity = 1) {
     card.setAttribute('transform', `translate(${x} ${y}) rotate(${tilt}) scale(${scaleX} ${scaleY}) translate(${-center.x} ${-center.y})`)
     card.setAttribute('opacity', String(opacity))
   }
-  function routeTilt(distance: number) {
-    const before = pointAt(Math.max(0, distance - 2))
-    const after = pointAt(Math.min(length, distance + 2))
-    const degrees = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI
-    return Math.max(-9, Math.min(16, degrees * .26))
-  }
   const ease = (value: number) => value * value * (3 - 2 * value)
   const between = (from: number, to: number, fraction: number) => from + (to - from) * fraction
   const entry = pointAt(0)
   const exit = pointAt(length)
-  const entryTilt = routeTilt(0)
-  const exitTilt = routeTilt(length)
   const extractDuration = 390
   const travelDuration = 1040
   const settleDuration = 290
@@ -106,19 +129,21 @@ export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compac
   }
   function paint(now: number) {
     const elapsed = Math.max(0, now - started)
+    const opening = ease(Math.min(1, elapsed / extractDuration))
+    turnToFront(opening)
     if (elapsed < extractDuration) {
-      const t = ease(elapsed / extractDuration)
+      const t = opening
       const lift = (compact ? 5 : 13) * Math.sin(Math.PI * t)
       place(between(start.x, entry.x, t), between(start.y, entry.y, t) - lift,
-        between(widthScale, travelScale, t), between(heightScale, travelScale, t), between(startTilt, entryTilt, t))
+        between(widthScale, travelScale, t), between(heightScale, travelScale, t), startTilt * (1 - t))
     } else if (elapsed < extractDuration + travelDuration) {
       const distance = length * (elapsed - extractDuration) / travelDuration
       const point = pointAt(distance)
-      place(point.x, point.y, travelScale, travelScale, routeTilt(distance))
+      place(point.x, point.y, travelScale, travelScale, 0)
     } else if (elapsed < extractDuration + travelDuration + settleDuration) {
       const t = ease((elapsed - extractDuration - travelDuration) / settleDuration)
       const scale = travelScale * (1 - .86 * t)
-      place(between(exit.x, end.x, t), between(exit.y, end.y, t), scale, scale, exitTilt + t * 12,
+      place(between(exit.x, end.x, t), between(exit.y, end.y, t), scale, scale, 0,
         Math.min(1, (1 - t) * 2))
     } else {
       stop()
@@ -134,8 +159,8 @@ export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compac
   return stop
 }
 
-export function MemoryIndex({ position: [x, y, scale], focused, overview }: {
-  position: Position; focused: boolean; overview: boolean;
+export function MemoryIndex({ position: [x, y, scale], focused, overview, recalling }: {
+  position: Position; focused: boolean; overview: boolean; recalling: boolean;
 }) {
   const id = `memory-index-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const darkClip = `${id}-standing`, selectedClip = `${id}-selected`, selectedShade = `${id}-turquoise`
@@ -149,11 +174,11 @@ export function MemoryIndex({ position: [x, y, scale], focused, overview }: {
   </g>
 
   return <g className="memory-index" data-node="memory" data-focus={focused || undefined}
-    data-open={focused || overview || undefined} data-overview={overview || undefined}
+    data-open={recalling || undefined} data-overview={overview || undefined}
     transform={`translate(${x} ${y}) scale(${scale})`} opacity={focused || overview ? 1 : .76}>
     <defs>
       <clipPath id={darkClip}><path d={standingFace}/></clipPath>
-      <clipPath id={selectedClip}><path d={selectedFace}/></clipPath>
+      <clipPath id={selectedClip}><path d={standingFace}/></clipPath>
       {leaves.map(({ face }, index) => <linearGradient key={index} id={`${id}-${index}`} x1="0" y1="0" x2=".30" y2="1">
         <stop stopColor={face}/><stop offset=".58" stopColor="#1b1c26"/><stop offset="1" stopColor="#12151d"/>
       </linearGradient>)}
@@ -163,15 +188,15 @@ export function MemoryIndex({ position: [x, y, scale], focused, overview }: {
       </linearGradient>
     </defs>
     {leaves.slice(0, 3).map(standingLeaf)}
-    <g transform="translate(40 -12)">
+    <g transform="translate(33 12.3)">
       <g className="memory-index-selected" data-memory-leaf="selected">
-        <path d={selectedFace} transform="translate(.9 2)" fill="#122525" stroke="#4a7974" strokeWidth=".6"/>
-        <path className="memory-index-selected-face" d={selectedFace} fill={`url(#${selectedShade})`} stroke="#7eb9b2" strokeWidth=".85"/>
+        <path d={standingFace} transform="translate(1.1 1.35)" fill="#122525" stroke="#4a7974" strokeWidth=".6"/>
+        <path className="memory-index-selected-face" d={standingFace} fill={`url(#${selectedShade})`} stroke="#7eb9b2" strokeWidth=".85"/>
         <g className="memory-index-selected-grains" clipPath={`url(#${selectedClip})`}>
           <GrainBed pattern={liftedTexture} color="#bbf1e4"/>
         </g>
-        <path className="memory-index-selected-rim" d={selectedRim} fill="none" stroke="#b1f0e3" strokeWidth="1.12" strokeLinecap="round"/>
-        <circle data-memory-anchor="return" cx="-50" cy="7" r=".1" fill="none" stroke="none"/>
+        <path className="memory-index-selected-rim" d={standingRim} fill="none" stroke="#b1f0e3" strokeWidth="1.12" strokeLinecap="round"/>
+        <circle data-memory-anchor="return" cx="-52.183" cy="-3.920" r=".1" fill="none" stroke="none"/>
       </g>
     </g>
     {leaves.slice(3).map((leaf, index) => standingLeaf(leaf, index + 3))}
