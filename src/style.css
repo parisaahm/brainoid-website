@@ -100,6 +100,7 @@ em{font-style:normal}
 .chapter .key-statement{font:500 clamp(17px,2vw,29px)/1.24 var(--mono);letter-spacing:-.055em;color:var(--ink)!important}
 .chapter .readout{margin:15px 0 0}
 .chapter-living .hero-platform{margin:12px 0 0}
+.hero-actions{margin-top:20px}
 .scroll-start{position:absolute;top:calc((var(--chapter-length) - 100svh + var(--header)) * .76)}
 .connection-reveal{position:absolute;top:calc((var(--chapter-length) - 100svh + var(--header)) * .90)}
 .hero-scroll{grid-area:cue;justify-self:center;display:grid;justify-items:center;gap:8px;padding:10px;color:var(--muted);font:400 10px/1.2 var(--mono);text-transform:uppercase;letter-spacing:.13em;pointer-events:auto}
@@ -256,6 +257,7 @@ em{font-style:normal}
   .chapter .key-statement{font-size:clamp(15px,4.5vw,23px)}
   .eyebrow{margin-bottom:12px}
   .hero-scroll{font-size:9px}
+  .hero-actions{margin-top:14px}
   .chapter-living .hero-panel{
     grid-template-areas:"story" "cloud" "cue";grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch;align-items:center;
@@ -283,6 +285,14 @@ em{font-style:normal}
   .detail h1{font-size:clamp(32px,9.5vw,79px)}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.plot-note > span,.hero-scroll svg{animation:none!important}}
+
+@media (min-width:760px) and (max-height:520px){
+  .chapter-living .hero-panel{padding-block:6px}
+  .chapter-living .hero-story h1{font-size:clamp(27px,7.7svh,38px)}
+  .chapter-living .hero-story p{margin-top:8px}
+  .hero-actions{margin-top:12px}
+  .hero-scroll{gap:3px;padding-block:5px}
+}
 
 /* Give the copy and particle diagram their own columns on desktop. */
 @media(min-width:760px){

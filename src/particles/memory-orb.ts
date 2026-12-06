@@ -313,8 +313,8 @@ function texture(url: string) {
 
 export function createMemoryOrb() {
   const opening = texture('/images/brainoid-memory-orb.webp')
-  const endpoint = texture('/brainoid-memory-field.webp')
-  const ready = Promise.allSettled([opening.decode(), endpoint.decode()])
+  const ready = opening.decode()
+  let endpoint: HTMLImageElement | undefined
   let live: Renderer | null | undefined
   let fallback: Renderer | null | undefined
   const available = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0
@@ -324,7 +324,9 @@ export function createMemoryOrb() {
     draw(ctx: CanvasRenderingContext2D, progress: number, x: number, y: number, scale: number, timeSeconds = 0): boolean {
       if (!(scale > 0) || !Number.isFinite(progress)) return false
       const phase = clamp(progress)
-      const startReady = available(opening), endReady = available(endpoint)
+      // The Connected handoff uses only the sphere at phase zero.
+      if (phase > 0 && !endpoint) endpoint = texture('/brainoid-memory-field.webp')
+      const startReady = available(opening), endReady = endpoint !== undefined && available(endpoint)
       let startMix = startReady && (timeSeconds === 0 || live === null) ? 1 - ramp(phase, .012, .09) : 0
       let endMix = endReady ? ramp(phase, .94, 1) : 0
       let frame: HTMLCanvasElement | undefined
@@ -361,7 +363,7 @@ export function createMemoryOrb() {
         ctx.globalAlpha = opacity * (1 - startMix - endMix)
         ctx.drawImage(frame, knot.x, knot.y, knot.width, knot.height)
       }
-      if (endMix > 0) {
+      if (endMix > 0 && endpoint) {
         ctx.globalAlpha = opacity * endMix
         ctx.drawImage(endpoint, knot.x, knot.y, knot.width, knot.height)
       }

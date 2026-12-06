@@ -88,7 +88,7 @@ const layouts = {
   },
   compact: {
     viewBox: '0 0 364 218', size: [364, 218], sphere: [54, 98, .44], memory: compactMemory, employee: [196, 119, .62],
-    routes: compactRoutes, outputs: compactOutputs, markers: [[84, 15], [108, 148], [245, 32]],
+    routes: compactRoutes, outputs: compactOutputs, markers: [[84, 15], [89, 156], [245, 32]],
   },
 } as const satisfies Record<string, {
   viewBox: string; size: Point; sphere: NodePosition; memory: NodePosition; employee: NodePosition;
@@ -225,10 +225,12 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     const canvas = grainCanvas.current
     if (!svg || !canvas) return
     let painter: ReturnType<typeof createGrainConnections>
+    let nearViewport = overview
     const all = layout.routes.map(() => 1)
     const [width, height] = layout.size
 
     function sync() {
+      if (!nearViewport) return
       const matrix = svg?.getScreenCTM()
       if (!canvas || !svg || !matrix || svg.getBoundingClientRect().width <= 0) return
       if (!painter) {
@@ -259,15 +261,24 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
 
     redrawGrains.current = sync
     const resize = new ResizeObserver(sync)
-    resize.observe(svg)
+    const proximity = overview ? null : new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || entry.boundingClientRect.width <= 0) return
+      nearViewport = true
+      proximity?.disconnect()
+      resize.observe(svg)
+      sync()
+    }, { rootMargin: `${window.innerHeight}px 0px` })
+    if (proximity) proximity.observe(svg)
+    else resize.observe(svg)
     return () => {
+      proximity?.disconnect()
       resize.disconnect()
       painter?.clear()
       canvas.removeAttribute('data-grain-painted')
       svg.querySelectorAll('.stream-grain-fallback').forEach(path => path.removeAttribute('visibility'))
       redrawGrains.current = () => {}
     }
-  }, [compact, layout])
+  }, [compact, layout, overview])
 
   useEffect(() => {
     grainOpacity.current = layout.routes.map(route => routeOpacity(cues.some(({ edge }) => edge === route.name), overview, compact))
@@ -339,18 +350,18 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     <g className="stream-glints" ref={glints} aria-hidden="true" pointerEvents="none"/>
     <g className="stream-labels" aria-hidden="true">
       <g data-label="memory" data-focus={memoryFocused || undefined} opacity={labelOpacity(memoryFocused)}>
-        <Label value="Auto-Memory" at={compact ? [150, 25] : [515, 27]} size={compact ? 14 : 23} centered/>
-        <Label value="Retrieves relevant context" at={compact ? [150, 38] : [515, 47]} size={compact ? 9.5 : 15} secondary centered/>
+        <Label value="Auto-Memory" at={compact ? [150, 25] : [515, 27]} size={compact ? 15 : 23} centered/>
+        <Label value="Retrieves relevant context" at={compact ? [150, 41] : [515, 47]} size={compact ? 12.5 : 15} secondary centered/>
         {memoryFocused && <StepMarker number={2} at={layout.markers[0]} compact={compact}/>}
       </g>
       <g data-label="employee" data-focus={employeeFocused || undefined} opacity={labelOpacity(employeeFocused)}>
         {!compact && <path d="M764 188 V225" fill="none" stroke={employeeInk} strokeWidth=".85"/>}
-        <Label value="AI Employee" at={compact ? [169, 164] : [764, 252]} size={compact ? 14.2 : 22.5} centered/>
-        <Label value="Isolated virtual computer" at={compact ? [169, 178] : [764, 272]} size={compact ? 9.6 : 14.5} secondary centered/>
+        <Label value="AI Employee" at={compact ? [160, 169] : [764, 252]} size={compact ? 15.2 : 22.5} centered/>
+        <Label value="Isolated virtual computer" at={compact ? [160, 189] : [764, 272]} size={compact ? 12.5 : 14.5} secondary centered/>
         {employeeFocused && <StepMarker number={3} at={layout.markers[1]} compact={compact}/>}
       </g>
       <g data-label="applications" data-focus={applicationsFocused || undefined} opacity={labelOpacity(applicationsFocused)}>
-        <Label value="Example applications" at={compact ? [246, 26] : [1028, 40]} size={compact ? 10.5 : 14} secondary/>
+        <Label value="Example applications" at={compact ? [238, 26] : [1028, 40]} size={compact ? 12.5 : 14} secondary/>
         {applicationsFocused && <StepMarker number={4} at={layout.markers[2]} compact={compact}/>}
       </g>
     </g>
@@ -362,9 +373,9 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
           className="stream-application" opacity={labelOpacity(applicationsFocused)}>
           <circle cx={x} cy={y} r={compact ? 2 : 2.8} stroke={color} fill={surface} strokeWidth={applicationsFocused ? 1.4 : 1.1}/>
           <path d={`M${x + (compact ? 6 : 12)} ${y - 8} V${y + 8}`} stroke={color} strokeWidth=".8"/>
-          {compact ? <text x={x + 13} y={lines.length === 1 ? y + 4 : y - 1.5} fontSize="13.1" letterSpacing="-.35" aria-label={label}
+          {compact ? <text x={x + 13} y={lines.length === 1 ? y + 4 : y - 1.5} fontSize="14.2" letterSpacing="-.35" aria-label={label}
             style={{ fill: ink, fontFamily: 'var(--mono, monospace)' }}>
-            {lines.map((line, row) => <tspan key={line} x={x + 13} dy={row ? 12.8 : 0}>{line}</tspan>)}
+            {lines.map((line, row) => <tspan key={line} x={x + 13} dy={row ? 14.2 : 0}>{line}</tspan>)}
           </text> : <Label value={label} at={[x + 23, y + 5.4]} size={18}/>}
         </g>
       })}

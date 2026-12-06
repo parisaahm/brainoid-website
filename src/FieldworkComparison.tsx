@@ -1,14 +1,12 @@
 import type { CSSProperties } from 'react'
 import { LayerComparisonStory } from './LayerComparisonStory'
-import { comparisonLayers, comparisonNotes, trainingPolicySources, trainingQualification } from './fieldworkComparisonData'
+import { comparisonLayers, comparisonNotes, modelQualifications, modelReviewDate, trainingPolicySources, trainingQualification } from './fieldworkComparisonData'
 
 const marks = { yes: 'Yes', partial: 'In part', no: 'No' }
 const symbols = { yes: '✓', partial: '◐', no: '×' }
 const qualifications = [
   'Notion lists Business, Enterprise and eligible mobile subscriptions for AI Meeting Notes. Selected Notion pages also work offline. Obsidian’s iOS voice notes with transcription were in early access at review.',
   trainingQualification,
-  'Brainoid’s zero-retention claim covers designated open-model routes. ChatGPT API zero retention requires approval. Claude Code offers it to qualified Enterprise organisations. Local AI needs initial account and model setup.',
-  'Brainoid Code is optional. The Codex command-line tool is open source and can run local models with technical setup.',
   'OpenClaw and Hermes Agent are open source and self-hosted. Hermes Agent also has a desktop app. Muse runs on a Meta cloud computer and was available in the US at review.',
 ]
 
@@ -32,12 +30,13 @@ export function FieldworkComparison({ full = false }: { full?: boolean }) {
     <header className="fw-compare-intro">
       <Title id={titleId}>{full ? 'Five layers, one app.' : 'Compare by layer'}</Title>
       <p>Compare each layer with the tools people use for it today.</p>
+      {!full && <a className="fw-compare-full-link" href="/compare/">Full comparison <span aria-hidden="true">↗</span></a>}
     </header>
     <ul className="fw-compare-key" aria-label="Comparison key" role="list">
       {(['yes', 'partial', 'no'] as const).map(status => <li key={status}><Mark status={status}/>{marks[status]}</li>)}
     </ul>
     {!full && <div className="fw-layer-progress" aria-hidden="true">{comparisonLayers.map(layer => <i key={layer.name}/>)}</div>}
-    <div className="fw-layer-tables">{comparisonLayers.map(({ name, summary, rows, tools }, group) => {
+    <div className="fw-layer-tables" id={full ? undefined : 'comparison-layer-tables'}>{comparisonLayers.map(({ name, summary, rows, tools }, group) => {
       const id = groupId(group)
       const start = comparisonLayers.slice(0, group).reduce((total, layer) => total + layer.rows.length, 0)
       return <section key={id} id={id} data-comparison-layer={group + 1} className="fw-matrix" aria-labelledby={id + '-title'}>
@@ -64,7 +63,7 @@ export function FieldworkComparison({ full = false }: { full?: boolean }) {
   </>
   return <section className={'fw-compare' + (full ? '' : ' fw-compare-story')} id="compare-by-layer" aria-labelledby={titleId}>
     {full ? matrices : <LayerComparisonStory>{matrices}</LayerComparisonStory>}
-    <p className="fw-compare-credit">Based on <a href="https://brainoid.io/#compare">Brainoid’s published comparison</a> of <time dateTime="2026-10-24">24 October 2026</time>. Availability depends on version, plan and configuration. {!full && <><a href="/compare/">View the full comparison</a> · <a href="/compare/#compare-sources-title">Notes and sources</a></>}</p>
+    <p className="fw-compare-credit">Based on <a href="https://brainoid.io/#compare">Brainoid’s published comparison</a> of <time dateTime="2026-10-24">24 October 2026</time>. Claude Code and Codex details checked <time dateTime={modelReviewDate}>6 December 2026</time>. Availability depends on version, plan and configuration. {!full && <><a href="/compare/">View the full comparison</a> · <a href="/compare/#compare-sources-title">Notes and sources</a></>}</p>
     {full && <ComparisonNotes/>}
   </section>
 }
@@ -77,7 +76,11 @@ function ComparisonNotes() {
       <p>{qualifications[0]} <a href="https://www.notion.com/help/how-to-use-notion-notetaker">Notion meeting note plans</a></p>
       <p>{qualifications[1]}</p>
       <ul>{trainingPolicySources.map(source => <li key={source.href}><a href={source.href}>{source.label}</a></li>)}</ul>
-      {qualifications.slice(2).map(note => <p key={note}>{note}</p>)}
+      {modelQualifications.map(({ text, sources }) => <div key={text}>
+        <p>{text}</p>
+        <ul>{sources.map(source => <li key={source.href}><a href={source.href}>{source.label}</a></li>)}</ul>
+      </div>)}
+      <p>{qualifications[2]}</p>
     </aside>
     <a className="fw-compare-alpha" href="https://brainoid.io/alpha">Request alpha access <span aria-hidden="true">↗</span></a>
   </>

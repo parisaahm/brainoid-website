@@ -362,15 +362,14 @@ body:has(.world[data-scene="14"]) .header { background-color: #101216; }
   background: var(--line);
   pointer-events: none;
 }
-.fieldwork-closing .fieldwork-copy { grid-area: copy; max-width: 47rem; }
+.fieldwork-closing .fieldwork-copy { grid-area: copy; max-width: 47rem; container-type: inline-size; }
 .fieldwork-closing .fieldwork-copy::before { display: none; }
 .chapter.fieldwork-closing h2 {
-  max-width: 18ch;
-  font: 400 clamp(3rem, 5.15vw, 5.6rem)/1.02 var(--mono);
+  max-width: none;
+  font: 400 clamp(2.35rem, 8.35cqi, 5.6rem)/1.02 var(--mono);
   letter-spacing: -.095em;
-  text-wrap: balance;
 }
-.fieldwork-closing h2 span { display: block; }
+.fieldwork-closing h2 span { display: block; text-wrap: balance; }
 .fieldwork-closing .fieldwork-cloud-window { grid-area: cloud; height: clamp(230px, 50svh, 530px); }
 .fieldwork-closing .closing-actions {
   grid-area: actions;
@@ -434,7 +433,6 @@ body:has(.world[data-scene="14"]) .header { background-color: #101216; }
     padding-block: clamp(24px, 4.8svh, 40px) clamp(16px, 3svh, 28px);
   }
   .fieldwork-closing .fieldwork-panel::before { top: 10px; }
-  .chapter.fieldwork-closing h2 { font-size: clamp(2.35rem, 9.8vw, 4.6rem); max-width: none; }
   .fieldwork-closing .fieldwork-cloud-window { height: clamp(95px, 20svh, 205px); align-self: center; }
   .fieldwork-closing .closing-actions { display: grid; justify-content: stretch; gap: 1px; padding-block: 11px 2px; }
   .fieldwork-closing .closing-alpha { gap: 12px; }
@@ -448,6 +446,5 @@ body:has(.world[data-scene="14"]) .header { background-color: #101216; }
 }
 @media (max-height: 540px) and (min-width: 760px) {
   .fieldwork-closing .fieldwork-cloud-window { height: clamp(130px, 42svh, 220px); }
-  .chapter.fieldwork-closing h2 { font-size: clamp(2.6rem, 5vw, 4.6rem); }
   .fieldwork-closing .fieldwork-panel { padding-block: 26px 18px; }
 }

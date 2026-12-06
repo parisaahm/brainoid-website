@@ -20,6 +20,7 @@
 .fw-compare-intro p, .fw-matrix-summary { margin: .65rem 0 0; max-width: 76ch; color: var(--fw-secondary); }
 .fw-compare a { color: inherit; text-decoration: underline; text-underline-offset: .21em; }
 .fw-compare a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.fw-compare-intro .fw-compare-full-link { display: inline-flex; align-items: center; gap: .4em; min-height: 26px; margin-top: .3rem; color: var(--fw-secondary); font-size: .875rem; }
 .fw-compare-key { display: flex; gap: 1.5rem; list-style: none; margin: 1.6rem 0 0; padding: 0; }
 .fw-compare-key li { display: inline-flex; align-items: center; gap: .45em; font-size: .875rem; color: var(--fw-secondary); }
 .fw-mark {
@@ -77,6 +78,7 @@ noscript .fw-compare { padding-inline: 0; }
   padding: clamp(32px, 5vw, 70px) var(--page, 5vw);
   container: comparisons / inline-size;
 }
+.fw-layer-panel:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 .fw-layer-progress, .fw-layer-controls, .fw-layer-count-total { display: none; }
 .fw-compare-story .fw-compare-credit {
   max-width: 100%;
@@ -135,7 +137,14 @@ noscript .fw-compare { padding-inline: 0; }
   grid-area: controls; display: flex; align-items: center; gap: 5px; min-width: 0;
 }
 .fw-layer-controls .fw-layer-range { margin-right: auto; color: var(--fw-secondary); font: 400 .75rem/1.4 var(--mono, monospace); }
-.fw-layer-controls a { padding-block: .35rem; color: var(--fw-secondary); font-size: .8125rem; }
+.fw-layer-nav { display: flex; gap: 8px; }
+.fw-layer-nav button {
+  min-height: 32px; padding: .35rem .65rem; display: inline-flex; align-items: center; gap: .4rem;
+  border: 1px solid var(--fw-rule); background: transparent; cursor: pointer; white-space: nowrap;
+  font: 400 .75rem/1.2 var(--mono, monospace);
+}
+.fw-layer-nav button[aria-disabled="false"]:hover { border-color: var(--ink); }
+.fw-layer-nav button[aria-disabled="true"] { color: var(--muted); cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
   .fw-layer-stage { --comparison-rise: 6px; }
   .fw-layer-stage[data-direction="backward"] { --comparison-rise: -6px; }

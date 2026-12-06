@@ -50,7 +50,7 @@ export function HowItWorksMap({ step, active, onSelect }: { step: number; active
           {interactive && <div role="group" aria-label="Explore the diagram" className="how-it-steps" onKeyDown={event => navigateSteps(event, onSelect)}>
             {HOW_IT_WORKS_STEPS.map(({ tab, name }, index) =>
               <button key={name} type="button" data-step={index} aria-pressed={index === step} aria-controls="how-it-caption"
-                aria-label={`Step ${index + 1} of 4: ${name}`} title={name} onClick={() => onSelect(index)}>
+                aria-label={`0${index + 1} ${tab}: ${name}`} title={name} onClick={() => onSelect(index)}>
                 <span>0{index + 1}</span>{tab}
               </button>)}
           </div>}

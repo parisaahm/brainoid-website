@@ -16,6 +16,8 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
     const ticks = [...panel.querySelectorAll<HTMLElement>('.fw-layer-progress i')]
     const range = panel.querySelector<HTMLElement>('.fw-layer-range')!
     const status = panel.querySelector<HTMLElement>('.fw-layer-status')!
+    const previous = panel.querySelector<HTMLButtonElement>('.fw-layer-previous')!
+    const next = panel.querySelector<HTMLButtonElement>('.fw-layer-next')!
     let stops: Stop[] = []
     let current = 0
     let destroyed = false
@@ -39,6 +41,8 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
       })
       stage.dataset.layer = String(stop.group + 1)
       stage.dataset.stop = String(index + 1)
+      previous.setAttribute('aria-disabled', String(index === 0))
+      next.setAttribute('aria-disabled', String(index === stops.length - 1))
       const rowCount = matrices[stop.group].rows.length
       const whole = stop.last - stop.first + 1 === rowCount
       const rangeLabel = whole ? '' : stop.first === stop.last
@@ -89,6 +93,33 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
 
     const controller = mountScrollSteps(stage, panel, measureStops, show)
 
+    function go(direction: number) {
+      const index = current + direction
+      if (!stage.hasAttribute('data-pinned') || index < 0 || index >= stops.length) return false
+      if (tables.contains(document.activeElement)) panel.focus({ preventScroll: true })
+      controller.navigate(index)
+      return true
+    }
+    const goBack = () => go(-1)
+    const goForward = () => go(1)
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.closest('dialog[open], input, select, textarea, [contenteditable]:not([contenteditable="false"])')) return
+      const inPanel = panel.contains(target)
+      if (!inPanel && target?.closest('header.header, a[href], button, summary')) return
+      const isSpace = event.key === ' ' && !target?.closest('a[href], button, summary')
+      const direction = event.key === 'PageDown' || (isSpace && !event.shiftKey) || (inPanel && event.key === 'ArrowDown') ? 1
+        : event.key === 'PageUp' || (isSpace && event.shiftKey) || (inPanel && event.key === 'ArrowUp') ? -1 : 0
+      if (!direction || !stage.hasAttribute('data-pinned')) return
+      const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
+      if (Math.abs(panel.getBoundingClientRect().top - header) > 2) return
+      if (go(direction)) event.preventDefault()
+    }
+    previous.addEventListener('click', goBack)
+    next.addEventListener('click', goForward)
+    window.addEventListener('keydown', onKeyDown)
+
     function alignHash() {
       if (!stage.hasAttribute('data-pinned')) return
       const match = /^#comparison-layer-([1-5])(?:-feature-(\d+)|-title)?$/.exec(location.hash)
@@ -124,6 +155,9 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
       destroyed = true
       cancelAnimationFrame(frame)
       controller.dispose()
+      previous.removeEventListener('click', goBack)
+      next.removeEventListener('click', goForward)
+      window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('hashchange', scheduleAlignment)
       document.removeEventListener('click', repeatLink)
       window.removeEventListener('pointerdown', cancelInitial)
@@ -133,12 +167,19 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
   }, [])
 
   return <div ref={stageRef} className="fw-layer-stage">
-    <div className="fw-layer-panel">
+    <div className="fw-layer-panel" role="group" aria-labelledby="compare-by-layer-title" tabIndex={0}>
       {children}
       <div className="fw-layer-controls">
         <span className="fw-layer-range"/>
         <span className="fw-layer-status visually-hidden" role="status"/>
-        <a href="/compare/">Full comparison <span aria-hidden="true">↗</span></a>
+        <div className="fw-layer-nav" role="group" aria-label="Comparison pages">
+          <button className="fw-layer-previous" type="button" aria-controls="comparison-layer-tables" aria-disabled="true">
+            <span aria-hidden="true">←</span> Previous
+          </button>
+          <button className="fw-layer-next" type="button" aria-controls="comparison-layer-tables" aria-disabled="true">
+            Next <span aria-hidden="true">→</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

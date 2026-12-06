@@ -1,4 +1,5 @@
-// Criteria and ratings are from Brainoid's published comparison of 24 October 2026.
+// The criteria and original ratings are from Brainoid's 24 October 2026 comparison.
+// Claude Code and Codex model details were checked against vendor documentation.
 type Cell = [status: 'yes' | 'partial' | 'no', note?: string, qualification?: number]
 
 type Layer = {
@@ -22,6 +23,25 @@ export const trainingPolicySources = [
   { label: "Claude Code data policy", href: "https://code.claude.com/docs/en/data-usage" },
   { label: "Muse data controls", href: "https://www.meta.com/help/superintelligence/2225571704857152/" },
 ]
+
+export const modelReviewDate = '2026-12-06'
+
+export const modelQualifications = [
+  {
+    text: 'Brainoid’s zero-retention claim covers designated open-model routes. OpenAI API zero retention requires approval. Anthropic can enable zero retention for qualified Claude Enterprise organisations or for Claude Code using commercial API keys covered by an approved Legacy ZDR arrangement. Coverage varies by model and feature.',
+    sources: [
+      { label: 'Claude Code zero-retention eligibility', href: 'https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#is-claude-code-eligible-for-zdr' },
+    ],
+  },
+  {
+    text: 'Brainoid Code is optional. Brainoid’s local AI needs initial account and model setup. The open-source Codex CLI and the Claude Code CLI both support compatible local models with technical setup, for example through Ollama.',
+    sources: [
+      { label: 'Claude Code providers', href: 'https://code.claude.com/docs/en/overview#get-started' },
+      { label: 'Claude Code with Ollama', href: 'https://docs.ollama.com/integrations/claude-code' },
+      { label: 'Codex with Ollama', href: 'https://docs.ollama.com/integrations/codex' },
+    ],
+  },
+] as const
 
 export const comparisonLayers: Layer[] = [
   {
@@ -55,13 +75,13 @@ export const comparisonLayers: Layer[] = [
   },
   {
     name: "Your Choice of Model",
-    summary: "ChatGPT offers GPT models and Claude Code offers Claude. Brainoid can use models from different labs, or a local model, with the same project memory.",
+    summary: "ChatGPT offers GPT models. Claude Code defaults to Claude. Brainoid can use models from different labs, or a local model, with the same project memory.",
     tools: ["Brainoid IO", "ChatGPT", "Claude Code"],
     rows: [
-      ["Frontier models", [["yes", "Claude, GPT and Gemini"], ["yes", "GPT only"], ["yes", "Claude only"]]],
+      ["Frontier models", [["yes", "Claude, GPT and Gemini"], ["yes", "GPT only"], ["yes", "Claude by default"]]],
       ["Mix labs, per chat or AI Employee", [["yes"], ["no"], ["no"]]],
-      ["Zero-retention models", [["yes", "US or EU hosted"], ["no", "API only"], ["no", "Enterprise only"]]],
-      ["Free local AI, offline", [["yes"], ["no"], ["no"]]],
+      ["Zero-retention models", [["yes", "US or EU hosted"], ["no", "API only"], ["partial", "Approved Enterprise or API"]]],
+      ["Free local AI, offline", [["yes"], ["no"], ["partial", "Local with setup"]]],
       ["Your memory works with every model", [["yes"], ["no", "Inside ChatGPT"], ["no", "Inside Claude Code"]]],
     ],
   },
@@ -72,7 +92,7 @@ export const comparisonLayers: Layer[] = [
     rows: [
       ["An agent that edits files and runs commands", [["yes", "",1], ["yes"], ["yes"]]],
       ["Built for everyday work, not only code", [["yes"], ["partial", "Built for coding"], ["partial", "Built for coding"]]],
-      ["Any model: frontier, zero-retention or local", [["yes", "Or your ChatGPT plan"], ["partial", "Local with setup"], ["no", "Claude only"]]],
+      ["Any model: frontier, zero-retention or local", [["yes", "Or your ChatGPT plan"], ["partial", "Local with setup"], ["partial", "Local with setup"]]],
       ["Works from your library and memory", [["yes"], ["no", "Its own memory"], ["no", "Project notes only"]]],
     ],
   },

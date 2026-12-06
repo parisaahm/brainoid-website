@@ -291,7 +291,7 @@ export function FieldworkStory() {
       <section id="closing" className="chapter fieldwork-section fieldwork-closing" aria-labelledby="fieldwork-closing-title">
         <div className="chapter-panel fieldwork-panel">
           <div className="chapter-copy fieldwork-copy">
-            <h2 id="fieldwork-closing-title">Design and own your AI. <span>Don’t just rent it.</span></h2>
+            <h2 id="fieldwork-closing-title"><span>Design and own your AI.</span>{' '}<span>Don’t just rent it.</span></h2>
           </div>
           <div className="fieldwork-cloud-window" aria-hidden="true" />
           <div className="closing-actions">

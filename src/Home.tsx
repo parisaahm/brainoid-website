@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Arrow } from './components'
-import { chapters, SCENE } from './content'
+import { Arrow, ButtonLink } from './components'
+import { chapters, links, SCENE } from './content'
 import { FieldworkStory } from './FieldworkStory'
 import type { StoryView, mountScene } from './particles/engine'
 
@@ -59,8 +59,11 @@ export function Home() {
         <div className="chapter-panel hero-panel">
           <div className="hero-story">
             <div className="hero-question">
-              <h1>What holds your knowledge together?</h1>
-              <p>Brainoid is a workspace where your AI can draw on your notes, meeting recordings, and conversations. Local AI runs on your Mac, without cloud processing.</p>
+              <h1>A private AI workspace for your knowledge.</h1>
+              <p>Use local AI on your Mac to work with your notes, meeting recordings, and conversations.</p>
+              <div className="hero-actions" inert={view.heroAwake}>
+                <ButtonLink href={links.alpha}>Request alpha access</ButtonLink>
+              </div>
               <p className="hero-platform readout">Limited alpha for Apple silicon Macs with macOS 26 or later.</p>
             </div>
           </div>
@@ -73,7 +76,7 @@ export function Home() {
             <div className="hero-center-space" aria-hidden="true"/>
           </div>
           <a className="hero-scroll" href="#discover" inert={view.heroAwake}>
-            <span>See how it works</span><Arrow down/>
+            <span>Explore the story</span><Arrow down/>
           </a>
         </div>
       </section>

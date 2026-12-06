@@ -1,4 +1,4 @@
-import { Arrow, ButtonLink } from './components'
+import { Arrow, ButtonLink, Footer, Header } from './components'
 import { links } from './content'
 import { AppCaptureFigure } from './AppCaptureFigure'
 import type { ReactNode } from 'react'
@@ -98,7 +98,13 @@ const pages: Record<string, Page> = {
   },
 }
 
-export function Details({ path }: { path: string }) {
+export const detailPaths = Object.keys(pages)
+
+export function DetailPage({ path }: { path: string }) {
+  return <><Header path={path}/><Details path={path}/><Footer/></>
+}
+
+function Details({ path }: { path: string }) {
   const page = pages[path]
   if (!page) return <main id="main" className="detail"><h1>Page unavailable</h1><ButtonLink href="/">Return to Brainoid</ButtonLink></main>
   return <main id="main" className="detail">

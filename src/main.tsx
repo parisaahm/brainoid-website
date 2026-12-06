@@ -1,4 +1,4 @@
-import { createRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
 import { useEffect } from 'react'
 import '@fontsource-variable/manrope/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
@@ -6,7 +6,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
 import { Footer, Header } from './components'
 import { Home } from './Home'
-import { Details } from './Details'
+import { DetailPage } from './Details'
 import { FullComparison } from './FieldworkComparison'
 
 const pathname = location.pathname.replace(/\/index\.html$/, '/')
@@ -41,9 +41,11 @@ function App() {
       window.removeEventListener('hashchange', onHashChange)
     }
   }, [])
-  return <><Header path={path}/>{path === '/' ? <Home/> : path === '/compare/'
-    ? <main id="main" style={{ paddingTop: 'var(--header)' }}><FullComparison/></main>
-    : <Details path={path}/>}<Footer/></>
+  if (path !== '/' && path !== '/compare/') return <DetailPage path={path}/>
+  return <><Header path={path}/>{path === '/' ? <Home/>
+    : <main id="main" style={{ paddingTop: 'var(--header)' }}><FullComparison/></main>}<Footer/></>
 }
 
-createRoot(document.getElementById('root')!).render(<App/>)
+const root = document.getElementById('root')!
+if (root.hasAttribute('data-prerendered')) hydrateRoot(root, <App/>)
+else createRoot(root).render(<App/>)
