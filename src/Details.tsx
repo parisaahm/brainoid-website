@@ -4,7 +4,7 @@ import { AppCaptureFigure } from './AppCaptureFigure'
 import type { ReactNode } from 'react'
 
 type Entry = { id: string; title: string; body: ReactNode }
-type Page = { label: string; title: ReactNode; deck: string; entries: Entry[]; cta?: ReactNode }
+type Page = { label: string; title: ReactNode; deck: string; entries: Entry[]; cta?: ReactNode; introCapture?: ReactNode }
 
 function Source({ href, children }: { href: string; children: ReactNode }) {
   return <a className="text-link" href={href}>{children}<Arrow/></a>
@@ -15,9 +15,10 @@ const pages: Record<string, Page> = {
     label: 'Product / Limited alpha',
     title: <>A memory <em>that stays with you.</em></>,
     deck: 'Keep your project’s notes, recordings and AI conversations together on your Mac. Auto-Memory retrieves relevant context for Chat and for AI Employees you configure.',
+    introCapture: <AppCaptureFigure name="memory" priority/>,
     entries: [
       { id: 'library', title: 'Library of Knowledge', body: <><p>Link Markdown notes, transcribe recordings locally, and keep AI chats alongside your work. Optional Brainoid Code adds its session history. Include the sources you want Auto-Memory to draw on.</p><AppCaptureFigure name="notes"/><Source href={links.product + '#connected'}>Explore the workspace tools</Source><Source href={links.compare}>See Brainoid’s comparison with other tools</Source></> },
-      { id: 'memory', title: 'Knowledge Curator and Librarian', body: <><p>Auto-Memory connects material from included sources. Recall a topic and inspect its sources, capture information, revise what the workspace remembers or review what to forget. Your original notes remain distinct from your memory, which you can export.</p><AppCaptureFigure name="memory"/><Source href={links.product + '#memory'}>Explore Auto-Memory</Source></> },
+      { id: 'memory', title: 'Knowledge Curator and Librarian', body: <><p>Auto-Memory connects material from included sources. Recall a topic and inspect its sources, capture information, revise what the workspace remembers or review what to forget. Your original notes remain distinct from your memory, which you can export.</p><Source href={links.product + '#memory'}>Explore Auto-Memory</Source></> },
       { id: 'processing', title: 'Your Choice of Model', body: <><p>Choose local AI, designated zero-retention routes, proprietary cloud models or a supported subscription within your workspace rules. Cloud models process the request and included context off the device. Retention depends on the route. Model changes leave the workspace memory in place.</p><Source href={links.security}>Read the processing policy</Source></> },
       { id: 'reactive', title: 'Reactive AI', body: <><p>Ask about a project in Chat with memory enabled. The memory access setting controls whether Chat can consult the workspace before it replies. Optional Brainoid Code can work with repositories and coding agents.</p><AppCaptureFigure name="chat"/><Source href={links.product + '#chat'}>Read the official Chat guide</Source></> },
       { id: 'agents', title: 'Autonomous AI', body: <><p>With a supporting build and setup, an AI Employee works in an isolated virtual computer with the active workspace knowledge and the tools and destinations you allow. Teach a routine, review drafts and retain corrections for later attempts. Scheduled work needs a running employee. Continuous monitoring requires an always-on deployment and the relevant connections.</p><AppCaptureFigure name="employee"/><Source href={links.product + '#teaching'}>Read the teaching guide</Source></> },
@@ -107,11 +108,12 @@ export function DetailPage({ path }: { path: string }) {
 function Details({ path }: { path: string }) {
   const page = pages[path]
   if (!page) return <main id="main" className="detail"><h1>Page unavailable</h1><ButtonLink href="/">Return to Brainoid</ButtonLink></main>
-  return <main id="main" className="detail">
+  return <main id="main" className={page.introCapture ? 'detail detail-with-intro-capture' : 'detail'}>
     <div className="detail-hero">
       <p className="eyebrow"><span className="index-light"/>{page.label}</p>
       <h1>{page.title}</h1><p className="detail-deck">{page.deck}</p>
       {page.cta}
+      {page.introCapture}
     </div>
     <div className="detail-grid">
       <nav aria-label="On this page" className="detail-index">

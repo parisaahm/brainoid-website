@@ -33,7 +33,9 @@ function navigateSteps(event: KeyboardEvent<HTMLDivElement>, select: (index: num
   select(next)
 }
 
-export function HowItWorksMap({ step, active, onSelect }: { step: number; active: boolean; onSelect: (index: number) => void }) {
+export function HowItWorksMap({ step, active, natural = false, onSelect }: {
+  step: number; active: boolean; natural?: boolean; onSelect: (index: number) => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
@@ -54,9 +56,10 @@ export function HowItWorksMap({ step, active, onSelect }: { step: number; active
                 <span>0{index + 1}</span>{tab}
               </button>)}
           </div>}
-          <div className="how-it-description" id="how-it-caption" aria-live="polite" aria-atomic="true">
+          <div className="how-it-description" id="how-it-caption" aria-live={natural ? undefined : 'polite'} aria-atomic={natural ? undefined : true}>
             {HOW_IT_WORKS_STEPS.map(({ name, caption }, index) =>
-              <div key={name} className="how-it-caption-panel" data-current={step === index || undefined} aria-hidden={step !== index}>
+              <div key={name} className="how-it-caption-panel" data-how-step={index}
+                data-current={step === index || undefined} aria-hidden={!natural && step !== index ? true : undefined}>
                 <h3>{name}</h3>
                 <p>{caption}</p>
                 {index === 0 && <ul className="how-it-source-key" aria-label="Connected sources">{SOURCES.map(source =>

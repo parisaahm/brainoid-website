@@ -1,5 +1,6 @@
 import { relative, resolve, sep } from 'node:path'
-import { createElement } from 'react'
+import { readFileSync } from 'node:fs'
+import { createElement, Fragment } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { defineConfig, type HtmlTagDescriptor } from 'vite'
 import { FieldworkComparison, FullComparison } from './src/FieldworkComparison'
@@ -7,7 +8,8 @@ import { MeetingLayers } from './src/MeetingLayers'
 import { HowItWorks } from './src/HowItWorks'
 import { AppCaptureFigure } from './src/AppCaptureFigure'
 import { appCaptures } from './src/app-captures'
-import { Footer } from './src/components'
+import { Footer, Header } from './src/components'
+import { Home } from './src/Home'
 import { DetailPage, detailPaths } from './src/Details'
 
 const htmlPages = ['index.html', 'product/index.html', 'research/index.html', 'founder/index.html', 'investors/index.html', 'contact/index.html', 'compare/index.html']
@@ -54,9 +56,10 @@ export default defineConfig(({ command }) => ({
       if (!htmlPages.includes(file)) return html
       const path = '/' + file.replace(/index\.html$/, '')
       const tags = socialMetadata(html, path)
+      if (command === 'serve' && (detailPaths.includes(path) || path === '/')) {
+        tags.push({ tag: 'link', attrs: { rel: 'stylesheet', href: '/src/style.css' } })
+      }
       if (detailPaths.includes(path)) {
-        // Built pages already link the extracted CSS. Vite dev injects it through JavaScript.
-        if (command === 'serve') tags.push({ tag: 'link', attrs: { rel: 'stylesheet', href: '/src/style.css' } })
         const detail = renderToString(createElement(DetailPage, { path }))
         return { html: html.replace('<div id="root"></div>', () => `<div id="root" data-prerendered>${detail}</div>`), tags }
       }
@@ -70,7 +73,30 @@ export default defineConfig(({ command }) => ({
         if (!Object.hasOwn(appCaptures, key)) throw new Error(`Unknown app capture: ${key}`)
         return renderToStaticMarkup(createElement(AppCaptureFigure, { name: key as keyof typeof appCaptures }))
       })
+      if (path === '/') {
+        const landing = renderToString(createElement(Fragment, null,
+          createElement(Header, { path }), createElement(Home, { interactive: false })))
+        return { html: fallback.replace('<div id="root"></div>', () => `<div id="root" data-prerendered>${landing}</div>`), tags }
+      }
       return { html: fallback, tags }
+    },
+  }, {
+    name: 'brainoid-site-entry',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        // Keep the browser's preload discovery and the script-free stylesheet path.
+        const withStyles = html.replace(/<head>[\s\S]*?<\/head>/, head => {
+          const originals: string[] = []
+          const preloads = head.replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/g, link => {
+            originals.push(link)
+            return link.replace('rel="stylesheet"', 'rel="preload" as="style" data-entry-style')
+          })
+          return preloads.replace('</head>', () => `<noscript>${originals.join('\n')}</noscript>\n</head>`)
+        })
+        const entry = readFileSync(new URL('./src/site-entry.html', import.meta.url), 'utf8')
+        return withStyles.replace('<body>', () => `<body>\n${entry}`)
+      },
     },
   }],
   build: {

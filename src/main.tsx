@@ -1,11 +1,14 @@
 import { createRoot, hydrateRoot } from 'react-dom/client'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import '@fontsource-variable/manrope/wght.css'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './style.css'
+import './fieldwork.css'
+import './fieldwork-sources.css'
 import { Footer, Header } from './components'
 import { Home } from './Home'
+import { hasMapHistoryReading } from './HowItWorks'
 import { DetailPage } from './Details'
 import { FullComparison } from './FieldworkComparison'
 
@@ -25,11 +28,18 @@ const homeAliases = new Map([
 ])
 
 function App() {
+  const [interactive, setInteractive] = useState(false)
   useEffect(() => {
+    if (path === '/') setInteractive(true)
+  }, [])
+
+  useEffect(() => {
+    if (path === '/' && !interactive) return
     function scrollToSection(initial: boolean) {
       const id = location.hash.slice(1)
       if (!id) return
       const alias = path === '/' ? homeAliases.get(id) : undefined
+      if (initial && path === '/' && !alias && hasMapHistoryReading()) return
       if (alias) history.replaceState(history.state, '', '#' + alias)
       if (initial || alias) document.getElementById(alias ?? id)?.scrollIntoView({ behavior: 'instant' })
     }
@@ -40,10 +50,10 @@ function App() {
       cancelAnimationFrame(frame)
       window.removeEventListener('hashchange', onHashChange)
     }
-  }, [])
+  }, [interactive])
   if (path !== '/' && path !== '/compare/') return <DetailPage path={path}/>
-  return <><Header path={path}/>{path === '/' ? <Home/>
-    : <main id="main" style={{ paddingTop: 'var(--header)' }}><FullComparison/></main>}<Footer/></>
+  return <><Header path={path}/>{path === '/' ? <Home interactive={interactive}/>
+    : <main id="main" style={{ paddingTop: 'var(--header)' }}><FullComparison/></main>}{(path !== '/' || interactive) && <Footer/>}</>
 }
 
 const root = document.getElementById('root')!

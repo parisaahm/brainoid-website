@@ -32,12 +32,13 @@ function PlotOverlay() {
   </div>
 }
 
-export function Home() {
+export function Home({ interactive }: { interactive: boolean }) {
   const [view,setView] = useState<StoryView>({chapter:0,cycle:{visited:0,closed:false},demo:null})
   const scene = useRef<ReturnType<typeof mountScene> | null>(null)
   const track = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), staticCanvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
+    if (!interactive) return
     let cancelled = false
     import('./particles/engine').then(({mountScene})=>{
       if(cancelled||!track.current||!canvas.current||!staticCanvas.current)return
@@ -46,16 +47,16 @@ export function Home() {
       if(!cancelled&&track.current)track.current.classList.add('scene-unavailable')
     })
     return ()=>{cancelled=true;scene.current?.dispose();scene.current=null}
-  }, [])
+  }, [interactive])
 
   return <main id="main">
     <div className="experience" ref={track}>
-      <div className="world" aria-hidden="true" data-scene={view.chapter}>
+      {interactive && <div className="world" aria-hidden="true" data-scene={view.chapter}>
         <canvas ref={canvas}/><canvas ref={staticCanvas} hidden/><PlotOverlay/>
-      </div>
+      </div>}
 
       <section id="living" className="chapter chapter-living" data-chapter={SCENE.living} aria-label="Your knowledge cloud">
-        <span id="discover" className="scroll-start" aria-hidden="true"/>
+        {interactive && <span id="discover" className="scroll-start" aria-hidden="true"/>}
         <div className="chapter-panel hero-panel">
           <div className="hero-story">
             <div className="hero-question">
@@ -68,20 +69,20 @@ export function Home() {
             </div>
           </div>
           <div className="hero-figure" aria-hidden="true"><div className="hero-cloud-space"/></div>
-          <div className="hero-arrival">
+          {interactive && <div className="hero-arrival">
             <div className="hero-alive">
               <h2>This is your knowledge cloud.</h2>
               <p>Each spark represents a piece of your project. Add a note or a recording, and the cloud grows.</p>
             </div>
             <div className="hero-center-space" aria-hidden="true"/>
-          </div>
-          <a className="hero-scroll" href="#discover" inert={view.heroAwake}>
+          </div>}
+          <a className="hero-scroll" href="#discover" inert={!interactive || view.heroAwake}>
             <span>Explore the story</span><Arrow down/>
           </a>
         </div>
       </section>
 
-      <Chapter index={SCENE.anatomy}>
+      {interactive && <><Chapter index={SCENE.anatomy}>
         <Title index={SCENE.anatomy}>One project, scattered across tools.</Title>
         <p>You wrote the plan in a note. Your team changed it in a meeting. To ask AI what changed, you first have to bring those pieces together.</p>
       </Chapter>
@@ -90,7 +91,7 @@ export function Home() {
         <Title index={SCENE.connected}>Brainoid connects <span className="connected-phrase">the pieces.</span></Title>
         <p>Add the note and meeting transcript to one workspace. With memory on, ask “What changed?” and Brainoid can answer using both sources.</p>
       </Chapter>
-      <FieldworkStory/>
+      <FieldworkStory/></>}
     </div>
   </main>
 }

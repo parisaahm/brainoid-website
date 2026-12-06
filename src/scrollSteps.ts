@@ -2,8 +2,11 @@ type ScrollOptions = {
   input?: 'document' | 'stepped'
   nextSection?: HTMLElement | null
   onVisibility?: (visible: boolean) => void
+  onPinnedChange?: (pinned: boolean) => void
   onProgress?: (fraction: number) => void
 }
+
+export type DocumentScrollReading = { beat: number; flowFraction?: number }
 
 const layoutScroll = 'scroll-layout-adjusted'
 
@@ -35,6 +38,9 @@ export function mountScrollSteps(
   let wheelStopY = 0
   let near = false
   let manualReading: { y: number; beat: number } | null = null
+  let viewport: { width: number; height: number; start: number } | null = null
+  let naturalHeight = 1
+  let lastReading: DocumentScrollReading | null = null
   let crossing: { direction: number; frame: number } | null = null
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -75,11 +81,52 @@ export function mountScrollSteps(
     onStep(index)
   }
   function position() { return offset - stage.getBoundingClientRect().top }
-  function update() {
-    if (last < 0 || (!pinned && !documentScroll)) return
-    const beat = !pinned && manualReading
+  function beatAt(at: number) {
+    return !pinned && manualReading
       ? manualReading.beat + (scrollY - manualReading.y) / stride
-      : (position() + (documentScroll && pinned ? 1 : 0)) / stride
+      : (at + (documentScroll && pinned ? 1 : 0)) / stride
+  }
+  function readingAt(at: number, beat: number): DocumentScrollReading | null {
+    // The last pinned stop is the beginning of the handoff to the next chapter.
+    // A reader already past that stop should keep their normal document position.
+    if (at < -2 || at > (pinned ? last * stride + 2 : naturalHeight - 2)) return null
+    // The pixel tolerance used to select a stop must not accumulate over resizes.
+    const savedBeat = pinned ? Math.max(Math.floor(beat), at / stride) : beat
+    return {
+      beat: Math.max(0, Math.min(last, savedBeat)),
+      flowFraction: pinned ? undefined : Math.max(0, at / naturalHeight),
+    }
+  }
+  function viewportChanged() {
+    return !!viewport && (viewport.width !== innerWidth || viewport.height !== innerHeight)
+  }
+  function getReading() {
+    if (!documentScroll || last < 0) return null
+    if (viewportChanged()) return lastReading
+    const at = position()
+    return readingAt(at, beatAt(at))
+  }
+  function restoreReading(reading: DocumentScrollReading) {
+    if (!documentScroll || last < 0) return
+    cancelCrossing()
+    const beat = Math.max(0, Math.min(last, reading.beat))
+    const start = scrollY - position()
+    let top = start + beat * stride
+    if (!pinned) {
+      const caption = stage.querySelector<HTMLElement>(`[data-how-step="${Math.floor(beat)}"]`)
+      if (reading.flowFraction !== undefined) top = start + reading.flowFraction * naturalHeight
+      else if (beat >= 1 && caption?.getClientRects().length) {
+        top = scrollY + caption.getBoundingClientRect().top - offset
+      }
+      manualReading = { y: Math.round(top), beat }
+    }
+    restoreScrollAfterLayout(stage, Math.round(top))
+  }
+  function update() {
+    if (last < 0 || (!pinned && !documentScroll) || (documentScroll && viewportChanged())) return
+    const at = position()
+    const beat = beatAt(at)
+    if (documentScroll) lastReading = readingAt(at, beat)
     show(Math.max(0, Math.min(last, documentScroll ? Math.floor(beat) : Math.round(beat))))
     options.onProgress?.(last > 0 ? Math.max(0, Math.min(1, beat / last)) : 1)
   }
@@ -89,6 +136,11 @@ export function mountScrollSteps(
     }
   }
   function measure() {
+    const resized = documentScroll && viewportChanged()
+    const saved = lastReading
+    const firstMeasure = viewport === null
+    const previousStride = stride
+    const previousNaturalHeight = naturalHeight
     offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
     stage.toggleAttribute('data-pinned', true)
     last = (typeof count === 'function' ? count() : count) - 1
@@ -106,6 +158,7 @@ export function mountScrollSteps(
     const wasPinned = pinned
     pinned = last >= 0 && panel.offsetHeight <= usableHeight + 2
     stage.toggleAttribute('data-pinned', pinned)
+    if (documentScroll) stage.toggleAttribute('data-natural', !pinned)
     if (pinned !== wasPinned) manualReading = null
     if (documentScroll && !pinned && last >= 0) {
       // Follow the figure as it passes the header. Leave its lower half in
@@ -114,8 +167,18 @@ export function mountScrollSteps(
       const figureHeight = panel.offsetHeight - (readingCaption?.offsetHeight ?? 0)
       const remaining = Math.min(figureHeight * .55, usableHeight * .5)
       stride = Math.max(1, (figureHeight - remaining) / (last + 1))
+      naturalHeight = stage.offsetHeight
     }
-    if (pinned || (documentScroll && last >= 0)) update()
+    const start = documentScroll ? scrollY - position() : 0
+    const pinChanged = pinned !== wasPinned
+    // Mobile browser chrome can resize the viewport without moving the panel or its stops.
+    const reflowed = resized && (Math.abs(start - (viewport?.start ?? start)) > 1 ||
+      Math.abs(stride - previousStride) > .5 || naturalHeight !== previousNaturalHeight)
+    if (pinChanged || reflowed) cancelCrossing()
+    viewport = { width: innerWidth, height: innerHeight, start }
+    if (firstMeasure || pinChanged) options.onPinnedChange?.(pinned)
+    if (saved && (reflowed || pinChanged)) restoreReading(saved)
+    else if (pinned || (documentScroll && last >= 0)) update()
     else { selected = -1; onStep(0) }
   }
   function navigate(index: number) {
@@ -319,9 +382,11 @@ export function mountScrollSteps(
     else window.removeEventListener('wheel', wheel)
   })
   nearby.observe(stage)
+  const measureRestored = (event: PageTransitionEvent) => { if (event.persisted) measure() }
   if (documentScroll) {
     window.addEventListener('wheel', documentWheel, { passive: false })
     window.addEventListener('keydown', documentKey)
+    window.addEventListener('pageshow', measureRestored)
     stage.addEventListener(layoutScroll, update)
     options.nextSection?.addEventListener('touchstart', touchStart, { passive: true })
     options.nextSection?.addEventListener('touchmove', touchMove, { passive: false })
@@ -345,10 +410,11 @@ export function mountScrollSteps(
     options.nextSection?.removeEventListener('touchmove', touchMove)
     stage.removeEventListener(layoutScroll, update)
     window.removeEventListener('keydown', documentKey)
+    window.removeEventListener('pageshow', measureRestored)
     window.removeEventListener('scroll', schedule)
     window.removeEventListener('resize', measure)
     window.removeEventListener('wheel', wheel)
     window.removeEventListener('wheel', documentWheel)
   }
-  return { navigate, measure, dispose }
+  return { navigate, measure, getReading, restoreReading, dispose }
 }

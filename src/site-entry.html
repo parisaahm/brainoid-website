@@ -1,0 +1,78 @@
+<style>
+  #site-entry{display:none}
+  #site-entry[data-open]{
+    position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;
+    background:#101216;color:#f1f1ef;font-family:ui-monospace,Consolas,monospace;color-scheme:dark;
+  }
+  #site-entry .entry-brand{display:flex;align-items:center;gap:12px;font-size:clamp(25px,4vw,34px);letter-spacing:-.065em}
+  #site-entry img{width:1.35em;height:1.35em}
+  #site-entry .entry-track{width:100%;height:2px;margin:24px 0 12px;background:#353a42;overflow:hidden}
+  #site-entry .entry-track::after{content:"";display:block;width:36%;height:100%;background:#cbd2dd;animation:entry-travel 1.2s ease-in-out infinite alternate}
+  #site-entry .entry-label{font-size:11px;line-height:1.4;letter-spacing:.075em;color:#a5a7ad}
+  #site-entry[data-leaving]{pointer-events:none;animation:entry-leave .18s ease-out forwards}
+  @keyframes entry-travel{to{transform:translateX(178%)}}
+  @keyframes entry-leave{to{opacity:0;visibility:hidden}}
+  @media(prefers-reduced-motion:reduce){
+    #site-entry .entry-track::after{animation:none}
+    #site-entry[data-leaving]{display:none}
+  }
+</style>
+<div id="site-entry" role="status" aria-label="Loading Brainoid IO">
+  <strong class="entry-brand" aria-hidden="true"><img src="/brainoid-logo.png" width="44" height="44" alt="">Brainoid IO</strong>
+  <span class="entry-track" aria-hidden="true"></span>
+  <span class="entry-label" aria-hidden="true">Loading site</span>
+</div>
+<script>
+  (() => {
+    const splash = document.getElementById('site-entry')
+    const styles = document.querySelectorAll('link[data-entry-style]')
+    let firstVisit
+    try {
+      firstVisit = sessionStorage.getItem('brainoid-site-entered') !== '1'
+      if (firstVisit) sessionStorage.setItem('brainoid-site-entered', '1')
+    } catch {
+      const navigation = performance.getEntriesByType('navigation')[0]
+      firstVisit = navigation?.type === 'navigate' && !document.referrer.startsWith(location.origin + '/')
+    }
+    if (!firstVisit) {
+      for (const link of styles) {
+        link.setAttribute('blocking', 'render')
+        link.rel = 'stylesheet'
+      }
+      splash.remove()
+      return
+    }
+
+    splash.setAttribute('data-open', '')
+    // Paint the entry screen while CSS downloads. A failed sheet must not keep it open.
+    const stylesReady = Array.from(styles, link => new Promise(resolve => {
+      const ready = () => {
+        link.media = 'all'
+        resolve()
+      }
+      link.addEventListener('load', ready, { once: true })
+      link.addEventListener('error', ready, { once: true })
+      link.media = 'print'
+      link.rel = 'stylesheet'
+      if (link.sheet) ready()
+    }))
+    // "interactive" means the HTML is parsed, even if the app module is still downloading.
+    const htmlReady = new Promise(resolve => {
+      if (document.readyState !== 'loading') resolve()
+      else document.addEventListener('readystatechange', resolve, { once: true })
+    })
+    const dismiss = () => splash.remove()
+    window.addEventListener('pagehide', dismiss, { once: true })
+    document.addEventListener('focusin', dismiss, { once: true })
+    Promise.all([htmlReady, ...stylesReady]).then(() => {
+      if (!splash.isConnected) return
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) dismiss()
+      else {
+        splash.addEventListener('animationend', event => {
+          if (event.animationName === 'entry-leave') dismiss()
+        })
+        splash.setAttribute('data-leaving', '')
+      }
+    })
+  })()
+</script>

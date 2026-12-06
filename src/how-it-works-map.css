@@ -134,3 +134,29 @@ html:has(.how-it-dialog[open]) { overflow: hidden; }
   .how-it-heading-actions a, .how-it-heading-actions button { font-size: 10px; }
   .how-it-inner:has(.how-it-transcript) .how-it-diagram { aspect-ratio: 364 / 218; }
 }
+
+/* Keep a measurable diagram when a short viewport cannot hold the entire map. */
+@media (max-width: 650px) and (max-height: 480px), (min-width: 651px) and (max-height: 350px) {
+  .how-it-inner:has(.how-it-steps) { height: auto; }
+  .how-it-figure:has(.how-it-steps) {
+    height: auto; align-self: stretch; grid-template: auto auto / minmax(0, 1fr); gap: 12px;
+  }
+  .how-it-figure:has(.how-it-steps) > .how-it-diagram { aspect-ratio: 364 / 218; }
+  .how-it-figure:has(.how-it-steps) > .how-it-diagram .how-it-graphic-wide { display: none; }
+  .how-it-figure:has(.how-it-steps) > .how-it-diagram .how-it-graphic-compact { display: block; }
+  .how-it-figure:has(.how-it-steps) .how-it-narrative {
+    grid-template-columns: minmax(0, 1fr); grid-template-areas: "steps" "description" "actions";
+  }
+}
+@media (max-height: 350px) {
+  @container how-map (min-width: 736px) {
+    .how-it-figure:has(.how-it-steps) > .how-it-diagram { aspect-ratio: 1240 / 365; }
+    .how-it-figure:has(.how-it-steps) > .how-it-diagram .how-it-graphic-wide { display: block; }
+    .how-it-figure:has(.how-it-steps) > .how-it-diagram .how-it-graphic-compact { display: none; }
+  }
+}
+.how-chapter[data-natural]:not([data-pinned]) .how-it-description { min-height: 0; gap: 14px; padding-block: 10px; }
+.how-chapter[data-natural]:not([data-pinned]) .how-it-caption-panel {
+  grid-area: auto; visibility: visible; animation: none; scroll-margin-top: 8px;
+}
+.how-chapter[data-natural]:not([data-pinned]) .how-it-heading-actions { padding-top: 0; }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { hasMapHistoryReading } from './HowItWorks'
 import { mountScrollSteps } from './scrollSteps'
 
 type Stop = { group: number; first: number; last: number }
@@ -138,18 +139,18 @@ export function LayerComparisonStory({ children }: { children: ReactNode }) {
       if (link && link.origin === location.origin && link.pathname === location.pathname &&
         link.hash === location.hash && link.hash.startsWith('#comparison-layer-')) scheduleAlignment()
     }
-    let initial = true
-    const cancelInitial = () => { initial = false }
+    let initialAlignment = !hasMapHistoryReading()
+    const cancelInitial = () => { initialAlignment = false }
     window.addEventListener('pointerdown', cancelInitial, { once: true, passive: true })
     window.addEventListener('wheel', cancelInitial, { once: true, passive: true })
     window.addEventListener('keydown', cancelInitial, { once: true })
     window.addEventListener('hashchange', scheduleAlignment)
     document.addEventListener('click', repeatLink)
-    scheduleAlignment()
+    if (initialAlignment) scheduleAlignment()
     void document.fonts.ready.then(() => {
       if (destroyed) return
       controller.measure()
-      if (initial) scheduleAlignment()
+      if (initialAlignment) scheduleAlignment()
     })
     return () => {
       destroyed = true

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { KnowledgeStack } from './KnowledgeStack'
-import { createMeetingPlayback } from './meetingPlayback'
 import { comparisonLayers } from './fieldworkComparisonData'
 import { links } from './content'
+import { hasMapHistoryReading } from './HowItWorks'
 
 // Tool labels follow the numbered stack on Brainoid's site.
 const toolIcons = {
@@ -63,7 +63,7 @@ function stackProgress(beat: number) {
   const position = Math.max(0, Math.min(steps.length, beat))
   const layer = Math.min(steps.length - 1, Math.floor(position))
   const fraction = Math.min(1, (position - layer) / openingFraction)
-  return layer - 1 + fraction * fraction * (3 - 2 * fraction)
+  return Math.max(0, layer - 1 + fraction * fraction * (3 - 2 * fraction))
 }
 
 export function MeetingLayers() {
@@ -80,24 +80,15 @@ export function MeetingLayers() {
     const panel = hold.querySelector<HTMLElement>('.meeting-panel')!
     const nav = hold.querySelector<HTMLElement>('.meeting-index nav')!
     const motion = matchMedia('(prefers-reduced-motion: no-preference)')
-    const player = createMeetingPlayback({
-      count: steps.length, opening: openingFraction,
-      draw: beat => setProgress(stackProgress(beat)),
-    })
     let bounds = { start: 0, interval: 1, pin: false }
     let selectedLayer = layerFromHash(location.hash)
     let near = false
     let frame = 0
 
     function update() {
-      if (!bounds.pin) return
+      if (selectedLayer !== null || !bounds.pin) return
       const beat = (window.scrollY - bounds.start) / bounds.interval
-      if (!motion.matches) {
-        setProgress(selectedLayer ?? layerIndex(Math.floor(beat)))
-        return
-      }
-      const visible = !document.hidden && beat >= -.65 && beat <= steps.length + .12
-      player.sync(beat, visible, location.hash)
+      setProgress(motion.matches ? stackProgress(beat) : layerIndex(Math.floor(beat)))
     }
 
     function measure() {
@@ -107,14 +98,11 @@ export function MeetingLayers() {
       const pin = panel.offsetHeight <= available + 1
       section.toggleAttribute('data-meeting-pinned', pin)
       const header = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0
-      const fitChanged = bounds.pin !== pin
       bounds = {
         start: scrollY + hold.getBoundingClientRect().top - header,
         interval: Math.max(1, (hold.offsetHeight - panel.offsetHeight) / steps.length),
         pin,
       }
-      if (fitChanged && !pin) player.reset(true)
-      if (fitChanged && selectedLayer !== null) selectLayer(selectedLayer)
       if (!pin) setProgress(layerIndex)
       setPinned(pin)
       update()
@@ -124,113 +112,82 @@ export function MeetingLayers() {
     }
     function selectLayer(index: number) {
       selectedLayer = index
-      if (motion.matches && bounds.pin) player.select(index)
-      else setProgress(index)
+      setProgress(index)
     }
     function navigate() {
       const index = layerFromHash(location.hash)
       if (index !== null) {
         selectLayer(index)
-        if (near) update()
         return
       }
       selectedLayer = null
-      player.reset(location.hash === '#meeting-layers')
       if (!bounds.pin && location.hash === '#meeting-layers') setProgress(0)
       if (near) update()
     }
     function selectOnClick(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null
-      const index = link instanceof HTMLAnchorElement ? layerFromHash(link.hash) : null
-      if (index !== null) selectLayer(index)
+      if (!(link instanceof HTMLAnchorElement)) return
+      const index = layerFromHash(link.hash)
+      const marker = index === null ? null : document.getElementById(stepId(index))
+      if (index === null || !marker) return
+      event.preventDefault()
+      if (location.hash !== link.hash) history.pushState(history.state, '', link.hash)
+      selectLayer(index)
+      marker.scrollIntoView({ behavior: 'instant', block: 'start' })
+      link.focus({ preventScroll: true })
     }
-    function motionChange() {
-      player.reset(true)
-      if (selectedLayer !== null) selectLayer(selectedLayer)
-      update()
-    }
-    function handoffPosition() {
-      if (!near || !bounds.pin) return null
-      selectedLayer = null
-      if (!motion.matches) return null
-      const beat = player.takeScroll()
-      if (beat === null) return null
-      const raw = (window.scrollY - bounds.start) / bounds.interval
-      return raw < -.005 || raw > steps.length ? window.scrollY : bounds.start + beat * bounds.interval
-    }
-    function takeScroll() {
-      const top = handoffPosition()
-      if (top !== null) window.scrollTo({ top, behavior: 'instant' })
+    // Keep a linked layer open until the reader intentionally resumes scrolling.
+    function releaseSelection() {
+      if (near && bounds.pin) selectedLayer = null
     }
     function wheel(event: WheelEvent) {
-      if (!event.cancelable || event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
-      const top = handoffPosition()
-      if (top === null) return
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1
-      event.preventDefault()
-      window.scrollTo({ top: top + event.deltaY * unit, behavior: 'instant' })
-      update()
+      if (!event.ctrlKey && Math.abs(event.deltaY) > Math.abs(event.deltaX) &&
+        !(event.target instanceof Element && event.target.closest('dialog[open]'))) releaseSelection()
     }
     function keydown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-      if (event.target instanceof Element && (event.target.closest('input, textarea, select, [contenteditable="true"]')
-        || (event.key === ' ' && event.target.closest('button')))) return
-      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(event.key)) takeScroll()
+      if (event.target instanceof Element && (event.target.closest('dialog[open], input, textarea, select, [contenteditable="true"]')
+        || (event.key === ' ' && event.target.closest('button, summary')))) return
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) releaseSelection()
     }
     function pointerdown(event: PointerEvent) {
-      if (near && bounds.pin && (event.clientX >= document.documentElement.clientWidth || event.button === 1)) {
-        selectedLayer = null
-        player.pause()
-      }
-    }
-    function focusReading(event: FocusEvent) {
-      if (event.target instanceof Element && event.target.closest('.meeting-sources')) player.pause()
+      if (event.clientX >= document.documentElement.clientWidth || event.button === 1) releaseSelection()
     }
     const proximity = new IntersectionObserver(([entry]) => {
       near = entry.isIntersecting
-      if (near) {
-        window.addEventListener('wheel', wheel, { passive: false })
-        measure()
-      } else {
-        window.removeEventListener('wheel', wheel)
-        update()
-      }
+      if (near) measure()
+      else update()
     }, { rootMargin: '600px 0px' })
     proximity.observe(hold)
     const observer = new ResizeObserver(measure)
     observer.observe(panel)
     const experience = hold.closest('.experience')
     if (experience) observer.observe(experience)
-    motion.addEventListener('change', motionChange)
+    motion.addEventListener('change', update)
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', schedule, { passive: true })
     window.addEventListener('hashchange', navigate)
-    window.addEventListener('touchmove', takeScroll, { passive: true })
+    window.addEventListener('wheel', wheel, { passive: true })
+    window.addEventListener('touchmove', releaseSelection, { passive: true })
     window.addEventListener('keydown', keydown)
     window.addEventListener('pointerdown', pointerdown)
-    document.addEventListener('visibilitychange', update)
-    panel.addEventListener('focusin', focusReading)
     nav.addEventListener('click', selectOnClick)
     measure()
-    navigate()
+    if (!hasMapHistoryReading()) navigate()
     return () => {
       cancelAnimationFrame(frame)
       proximity.disconnect()
       observer.disconnect()
-      motion.removeEventListener('change', motionChange)
+      motion.removeEventListener('change', update)
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', schedule)
       window.removeEventListener('hashchange', navigate)
       window.removeEventListener('wheel', wheel)
-      window.removeEventListener('touchmove', takeScroll)
+      window.removeEventListener('touchmove', releaseSelection)
       window.removeEventListener('keydown', keydown)
       window.removeEventListener('pointerdown', pointerdown)
-      document.removeEventListener('visibilitychange', update)
-      panel.removeEventListener('focusin', focusReading)
       nav.removeEventListener('click', selectOnClick)
-      player.stop()
     }
   }, [])
 
@@ -238,7 +195,7 @@ export function MeetingLayers() {
   useEffect(() => {
     if (initialLayerAligned.current) return
     const hash = location.hash
-    if (layerFromHash(hash) === null) {
+    if (hasMapHistoryReading() || layerFromHash(hash) === null) {
       initialLayerAligned.current = true
       return
     }

@@ -5,8 +5,6 @@ import { FieldworkComparison } from './FieldworkComparison'
 import { MeetingLayers } from './MeetingLayers'
 import { HowItWorks } from './HowItWorks'
 import { links } from './content'
-import './fieldwork.css'
-import './fieldwork-sources.css'
 
 type ImageKey = keyof typeof appCaptures
 
