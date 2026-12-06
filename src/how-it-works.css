@@ -1,4 +1,5 @@
 @import './how-it-works-map.css';
+@import './memory-index.css';
 
 .how-chapter {
   position: relative;
@@ -26,7 +27,7 @@
   outline: 2px solid var(--ink);
   outline-offset: 4px;
 }
-.how-it-figure [data-memory-field] { opacity: var(--how-handoff-source-opacity, 1); }
+.how-chapter[data-handoff] .how-it-figure [data-memory-field] { opacity: var(--how-handoff-source-opacity, 1); }
 .how-handoff-visual {
   position: fixed;
   inset: 0;
@@ -42,14 +43,16 @@
 .how-chapter[data-handoff] .how-it-figure > .how-it-diagram :is(.stream-wires, .stream-glints, .stream-nodes) {
   opacity: clamp(0, calc(4.55 * (var(--how-handoff-phase) - .51)), 1);
 }
-.how-chapter[data-handoff] :is(.how-it-heading, .how-it-source-key, .how-it-footer),
+.how-chapter[data-handoff] .how-it-narrative,
+.how-chapter[data-handoff] :is(.how-it-heading, .how-it-source-key, .how-it-footer):not(.how-it-narrative *),
 .how-chapter[data-handoff] .how-it-figure > .how-it-diagram :is(.stream-labels, .stream-application) {
   opacity: clamp(0, calc(5 * (var(--how-handoff-phase) - .62)), 1);
 }
-.how-chapter[data-handoff] :is(.how-it-heading, .how-it-source-key, .how-it-footer) {
+.how-chapter[data-handoff] :is(.how-it-narrative, .how-it-heading, .how-it-source-key, .how-it-footer) {
   text-shadow: 0 0 4px var(--bg, #101216), 0 1px 2px var(--bg, #101216);
 }
-.how-chapter[data-handoff] .how-it-footer:focus-within,
+.how-chapter[data-handoff] :is(.how-it-narrative, .how-it-footer):focus-within,
+.how-chapter[data-handoff]:focus-visible .how-it-narrative,
 .how-chapter[data-handoff]:focus-visible .how-it-heading { opacity: 1; }
 .how-chapter[data-handoff] .how-it-figure > .how-it-diagram text {
   paint-order: stroke;

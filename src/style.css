@@ -40,10 +40,6 @@ em{font-style:normal}
 .plot-overlay path,.plot-overlay polyline{fill:none;stroke:#777e8988;stroke-width:1;vector-effect:non-scaling-stroke}
 .plot-overlay .hero-leader{stroke:#cbd2dd99}
 .plot-overlay circle{fill:#e3ded5;stroke:var(--bg);stroke-width:.65}
-.plot-overlay .cluster-link-line{stroke-width:1.8;stroke-opacity:.84;stroke-linecap:round}
-.plot-overlay .cluster-link-halo{stroke-width:5;stroke-opacity:.21;stroke-linecap:round}
-.plot-overlay .cluster-link.is-active .cluster-link-line{stroke-width:2;stroke-opacity:1}
-.plot-overlay .cluster-link.is-active .cluster-link-halo{stroke-opacity:.3}
 .plot-note{position:absolute;top:0;left:0;white-space:nowrap}
 .plot-note > span {
   display:inline-block;translate:-50% -50%;padding:3px 5px;background:var(--bg);
@@ -125,10 +121,6 @@ em{font-style:normal}
 .layout-knowledge .chapter-copy{width:auto;max-width:590px}
 .chapter-living :is(h1,h2),.layout-knowledge h2{font-size:clamp(32px,4.38vw,70px)}
 .knowledge-plot-window{height:clamp(220px,72svh,690px)}
-.chapter-connected .chapter-panel{
-  grid-template-columns:minmax(0,.74fr) minmax(0,1.85fr);gap:clamp(20px,3.3vw,60px);
-  padding:16px var(--page);
-}
 .connected-phrase{white-space:nowrap}
 .chapter-connected .chapter-copy > p{max-width:36ch}
 .workspace-figure{margin:0;min-width:0}
@@ -269,7 +261,7 @@ em{font-style:normal}
     grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch;align-items:center;
     padding:clamp(16px,4svh,40px) var(--page) 10px;min-height:410px;
   }
-  .hero-figure{width:78%;justify-self:end;height:100%;max-height:46svh}
+  .hero-figure{width:78%;justify-self:center;height:100%;max-height:46svh}
   .hero-center-space{height:min(100%,48svh)}
   .connection-reveal{top:calc((var(--chapter-length) - max(520px,100svh - var(--header))) * .90)}
   .plot-note > span{font-size:8px;letter-spacing:.01em;padding:2px 3px}
@@ -278,11 +270,6 @@ em{font-style:normal}
     padding:clamp(14px,4.3svh,36px) var(--page) 57px;
   }
   .knowledge-plot-window{grid-row:1;height:clamp(160px,32svh,300px)}
-  .chapter-connected .chapter-panel{
-    grid-template-columns:minmax(0,1fr);align-content:center;align-items:center;
-    gap:clamp(16px,4svh,38px);padding:16px var(--page);
-  }
-  .chapter-connected .knowledge-plot-window{grid-row:2;height:clamp(145px,min(58vw,35svh),290px)}
   .chapter-living :is(h1,h2),.layout-knowledge h2{font-size:clamp(29px,min(7.5vw,5.6svh),48px)}
   .workspace-figure{grid-row:1}
   .workspace-plot.knowledge-plot-window{height:clamp(172px,28svh,250px)}

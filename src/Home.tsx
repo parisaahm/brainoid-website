@@ -21,8 +21,10 @@ function Title({ index, children }: { index: number; children: ReactNode }) {
 
 function PlotOverlay() {
   return <div className="plot-overlay" aria-hidden="true">
+    <canvas className="grain-connections" hidden/>
+    <canvas className="grain-flow" hidden/>
     <svg>
-      <g className="cluster-links"/><g>{Array.from({ length: 24 }, (_, i) => <path key={i}/>)}</g>
+      <g>{Array.from({ length: 24 }, (_, i) => <path key={i}/>)}</g>
       <g className="plot-leaders">{Array.from({ length: 7 }, (_, i) => <polyline key={i}/>)}</g>
       <g>{Array.from({ length: 7 }, (_, i) => <circle key={i} className="anchor-pin" r="2"/>)}</g>
     </svg>

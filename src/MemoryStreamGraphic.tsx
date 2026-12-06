@@ -1,25 +1,26 @@
 import { useEffect, useId, useRef } from 'react'
 import { EMPLOYEES } from './knowledge'
+import { MemoryIndex, memoryIndexPorts } from './MemoryIndex'
+import { createGrainConnections } from './particles/grain-connections'
 
 type ApplicationEdge = `application-${1 | 2 | 3 | 4}`
 type Edge = 'hub-memory' | 'hub-employee' | 'memory-employee' | ApplicationEdge
 type Point = readonly [number, number]
 type NodePosition = readonly [number, number, number]
-type Thread = { path: string; color: string }
-type StreamRoute = { name: Edge; path: string; color: string; strands?: Thread[] }
+type Route = { name: Edge; path: string; returnPath?: string; color: string; pigments?: readonly string[] }
 type Cue = { edge: Edge; delay: number; reverse?: boolean }
 
 const ink = '#edeeee'
-const muted = '#adb3b8'
+const muted = '#b6b8c2'
 const surface = '#101216'
-const memoryInk = '#91c8c1'
-const employeeInk = '#c7a4d2'
-const contextInk = '#b59dc8'
-const applicationInks = ['#99c5d3', '#91bfb2', '#b7a1cc', '#d8b48e'] as const
+const memoryInk = '#8fe1d8'
+const employeeInk = '#c6a0df'
+const applicationInks = ['#75d9e4', '#a0d8c1', '#d5aeef', '#f1bc80'] as const
 const applicationEdges: readonly ApplicationEdge[] = ['application-1', 'application-2', 'application-3', 'application-4']
 const applications = EMPLOYEES.map(({ label }, index) => ({
   name: applicationEdges[index], label, color: applicationInks[index],
 }))
+const compactApplicationLabels = [['Email', 'Assistant'], ['24/7 IT', 'Monitoring'], ['Customer', 'Service'], ['Co-Scientist']] as const
 
 const stepCues: readonly Cue[][] = [
   [],
@@ -28,198 +29,169 @@ const stepCues: readonly Cue[][] = [
   applicationEdges.map((edge, index) => ({ edge, delay: index * 160 })),
 ]
 
-function strands(paths: string[], colors: readonly string[]): Thread[] {
-  return paths.map((path, index) => ({ path, color: colors[index % colors.length] }))
+function indexPort([x, y, scale]: NodePosition, [dx, dy]: Point) {
+  return `${(x + dx * scale).toFixed(2)} ${(y + dy * scale).toFixed(2)}`
 }
 
-function wideMemoryPath(offset: number) {
-  return `M216 ${157 + 6 * offset} C275 ${218 + 18 * offset} 333 ${85 - 13 * offset} 405 ${91 - 10 * offset}` +
-    ` S482 ${120 + 5 * offset} 552 ${120 + 1.8 * offset}`
+// The four branches separate in row order and share a horizontal approach to their labels.
+function applicationFan([startX, midY]: Point, portGap: number, outputs: readonly Point[]): Route[] {
+  return applications.map(({ name, color }, index) => {
+    const [endX, endY] = outputs[index]
+    const startY = midY + (index - (outputs.length - 1) / 2) * portGap
+    const span = endX - startX
+    const firstX = startX + span * .23
+    const firstY = startY + (endY - startY) * .64
+    const shoulderX = startX + span * .36
+    const landingX = startX + span * .72
+    return { name, color, path: `M${startX} ${startY} C${firstX} ${firstY} ${shoulderX} ${endY} ${landingX} ${endY} H${endX}` }
+  })
 }
 
-function wideEmployeePath(offset: number) {
-  return `M232 ${208 + 4 * offset} C335 ${244 + 10 * offset} 377 ${298 + 6 * offset} 489 ${277 + 4 * offset}` +
-    ` S666 ${212 + 2 * offset} 751 ${224 + 2.2 * offset}`
-}
-
-const wideOutputs: readonly Point[] = [[1011, 74], [1011, 132], [1011, 190], [1011, 248]]
-const wideRoutes: StreamRoute[] = [
-  { name: 'hub-memory', path: wideMemoryPath(0), color: '#9dc9c0',
-    strands: strands([-1, -.66, -.32, .32, .66, 1].map(wideMemoryPath), ['#f1a16d', '#b89578', '#c481a1', '#b186c9', '#83c2c5', '#77acba']) },
-  { name: 'hub-employee', path: wideEmployeePath(0), color: '#b8a3c8',
-    strands: strands([-.64, .7].map(wideEmployeePath), ['#95769c', '#708d9a']) },
-  { name: 'memory-employee', path: 'M552 120 C628 120 661 137 696 174 S736 202 766 215', color: contextInk },
-  ...applications.map(({ name, color }, index) => {
-    const [x, y] = wideOutputs[index]
-    const fromY = 220.5 + index * 1.5
-    return { name, color, path: `M800 ${fromY} C872 ${fromY} 893 ${y} 960 ${y} H${x}` }
-  }),
+const wideMemory: NodePosition = [515, 102, 1.08]
+const wideOutputs: readonly Point[] = [[1004, 74], [1004, 132], [1004, 190], [1004, 248]]
+const wideIntake = 'M275 103 C340 87 393 87 438 98'
+const wideRoutes: Route[] = [
+  {
+    name: 'hub-memory', path: `${wideIntake} Q451 101 ${indexPort(wideMemory, memoryIndexPorts.request)}`,
+    returnPath: `${wideIntake} C463 104 474 69 ${indexPort(wideMemory, memoryIndexPorts.recall)}`, color: memoryInk,
+    pigments: ['#ee823d', '#4fbbc6', '#c82e76', '#b25cc9'],
+  },
+  {
+    name: 'hub-employee', path: 'M266 233 C414 322 565 314 742 166', color: '#baa1cd',
+    pigments: ['#987cba', '#729ea9'],
+  },
+  { name: 'memory-employee', path: `M${indexPort(wideMemory, memoryIndexPorts.delivery)} C627 83 684 98 747 153`, color: employeeInk },
+  ...applicationFan([789, 161], 1.6, wideOutputs),
 ]
 
-const portraitOutputs: readonly Point[] = [[177, 322], [177, 359], [177, 397], [177, 435]]
-const portraitPorts: readonly Point[] = [[188, 258], [180, 261], [171, 261], [163, 257]]
-const portraitApplicationPaths = [
-  ['M188 258 C185 277 156 284 155 303 C155 314 166 321 177 322',
-    'M186 258 C184 275 154 284 153 303 C152 316 165 322 177 323',
-    'M190 258 C188 280 158 286 157 303 C158 313 167 320 177 321'],
-  ['M180 261 C173 282 137 296 138 319 C139 345 151 358 177 359',
-    'M178 261 C171 281 135 296 136 319 C137 346 150 360 177 360',
-    'M182 261 C175 284 139 298 140 319 C141 344 152 357 177 358'],
-  ['M171 261 C164 286 115 288 110 331 C105 371 134 396 177 397',
-    'M169 261 C160 285 112 287 108 331 C103 373 133 398 177 398',
-    'M173 261 C166 288 117 289 112 331 C108 369 135 395 177 396'],
-  ['M163 257 C154 282 86 297 81 350 C76 399 124 434 177 435',
-    'M161 257 C151 280 83 297 79 350 C74 400 122 435 177 436',
-    'M165 257 C157 284 88 298 83 350 C79 398 125 433 177 434'],
-]
-
-const portraitRoutes: StreamRoute[] = [
-  { name: 'hub-memory', path: 'M175 61 C207 56 225 68 239 82 S254 102 272 103', color: memoryInk,
-    strands: strands(['M171 58 C206 52 226 64 240 79 S255 100 272 102',
-      'M175 62 C208 56 224 68 238 83 S254 103 272 103', 'M173 66 C208 62 222 72 235 86 S253 106 272 104'],
-    ['#9ec9d4', '#c4a5d6', '#7bbcb6']) },
-  { name: 'hub-employee', path: 'M184 120 C230 139 215 173 188 195 C175 206 166 222 169 237', color: employeeInk,
-    strands: strands(['M182 116 C230 138 211 171 185 195 C172 208 165 224 169 237',
-      'M184 124 C231 143 218 174 190 196 C178 207 168 222 169 237'], ['#d8a381', '#a598cb']) },
-  { name: 'memory-employee', path: 'M290 129 C294 164 271 192 232 209 C211 218 201 228 188 241', color: contextInk,
-    strands: strands(['M288 129 C291 163 268 190 230 207 C209 217 200 229 188 241',
-      'M292 129 C298 166 273 193 234 211 C213 220 202 230 188 241'], ['#94c8bf', '#c3a9d6']) },
-  ...applications.map(({ name, color }, index) => {
-    const [path, before, after] = portraitApplicationPaths[index]
-    return { name, color, path, strands: strands([before, path, after], [color]) }
-  }),
+const compactMemory: NodePosition = [150, 70, .53]
+const compactOutputs: readonly Point[] = [[246, 65], [246, 102], [246, 139], [246, 176]]
+const compactIntake = 'M87 77 C99 72 107 69 116 70'
+const compactRoutes: Route[] = [
+  {
+    name: 'hub-memory', path: `${compactIntake} Q120 70 ${indexPort(compactMemory, memoryIndexPorts.request)}`,
+    returnPath: `${compactIntake} C127 71 134 56 ${indexPort(compactMemory, memoryIndexPorts.recall)}`, color: memoryInk,
+    pigments: ['#ee823d', '#4fbbc6', '#c82e76', '#b25cc9'],
+  },
+  {
+    name: 'hub-employee', path: 'M85 125 C117 149 146 149 182 123', color: '#baa1cd',
+    pigments: ['#987cba', '#729ea9'],
+  },
+  { name: 'memory-employee', path: `M${indexPort(compactMemory, memoryIndexPorts.delivery)} C191 61 206 84 192 111`, color: employeeInk },
+  ...applicationFan([213, 120.5], 1, compactOutputs),
 ]
 
 const layouts = {
   wide: {
-    viewBox: '0 0 1240 365', field: [196, 160, 1.01], wordmark: [66, 318], memory: [552, 120, 1.05],
-    employee: [778, 223, 1.06], routes: wideRoutes, outputs: wideOutputs,
+    viewBox: '0 0 1240 365', size: [1240, 365], sphere: [188, 148, 1.27], memory: wideMemory, employee: [764, 159, .95],
+    routes: wideRoutes, outputs: wideOutputs, markers: [[393, 15], [659, 239], [1007, 26]],
   },
-  portrait: {
-    viewBox: '0 0 344 452', field: [112, 105, .515], wordmark: [19, 176], memory: [283, 108, .84],
-    employee: [176, 247, .9], routes: portraitRoutes, outputs: portraitOutputs,
+  compact: {
+    viewBox: '0 0 364 218', size: [364, 218], sphere: [54, 98, .44], memory: compactMemory, employee: [196, 119, .62],
+    routes: compactRoutes, outputs: compactOutputs, markers: [[84, 15], [108, 148], [245, 32]],
   },
 } as const satisfies Record<string, {
-  viewBox: string; field: NodePosition; wordmark: Point; memory: NodePosition; employee: NodePosition;
-  routes: StreamRoute[]; outputs: readonly Point[];
+  viewBox: string; size: Point; sphere: NodePosition; memory: NodePosition; employee: NodePosition;
+  routes: Route[]; outputs: readonly Point[]; markers: readonly Point[];
 }>
 
 function transform([x, y, scale]: NodePosition) {
   return `translate(${x} ${y}) scale(${scale})`
 }
 
-function Label({ value, at: [x, y], size, mutedText = false, sans = mutedText, centered = false }: {
-  value: string; at: Point; size: number; mutedText?: boolean; sans?: boolean; centered?: boolean;
+function Label({ value, at: [x, y], size, secondary = false, centered = false }: {
+  value: string; at: Point; size: number; secondary?: boolean; centered?: boolean;
 }) {
-  return <text x={x} y={y} fontSize={size} textAnchor={centered ? 'middle' : 'start'}
-    letterSpacing={sans ? -.18 : -.48}
-    style={{ fill: mutedText ? muted : ink, fontFamily: sans ? 'var(--body, sans-serif)' : 'var(--mono, monospace)' }}>
+  return <text x={x} y={y} fontSize={size} textAnchor={centered ? 'middle' : 'start'} letterSpacing={secondary ? -.18 : -.45}
+    style={{ fill: secondary ? muted : ink, fontFamily: secondary ? 'var(--body, sans-serif)' : 'var(--mono, monospace)' }}>
     {value}
   </text>
 }
 
-function Terminal({ at: [cx, cy], color, radius }: { at: Point; color: string; radius: number }) {
-  return <circle cx={cx} cy={cy} r={radius} stroke={color} fill={surface} strokeWidth={1.2}/>
-}
-
-function MemoryLens({ position }: { position: NodePosition }) {
-  return <g data-node="memory" transform={transform(position)} fill="none" stroke={memoryInk}>
-    {[-2.5, -1.5, -.5, .5, 1.5, 2.5].map(slice => <ellipse key={slice} cx={slice * 3} cy="0" rx="7"
-      ry={25 - Math.abs(slice) * .9} stroke={slice === -.5 ? '#b5eee3' : memoryInk}
-      strokeWidth={slice === -.5 ? 1.25 : .86} opacity={1 - Math.abs(slice) * .17}/>)}
-    <path d="M-17 0H17" stroke="#a6ddd0" strokeWidth=".85" opacity=".7"/>
+function StepMarker({ number, at: [x, y], compact }: { number: number; at: Point; compact: boolean }) {
+  const width = compact ? 15 : 19
+  const height = compact ? 10 : 13
+  return <g className="stream-step-marker" data-step-marker={number} transform={`translate(${x} ${y})`} aria-hidden="true">
+    <rect width={width} height={height} rx="2.5" fill={surface} stroke="var(--map-selected, #99d4ce)" strokeWidth=".8"/>
+    <text x={width / 2} y={height * .72} textAnchor="middle" fontSize={compact ? 6.8 : 8.5} fontWeight="500"
+      style={{ fill: 'var(--map-selected, #99d4ce)', fontFamily: 'var(--mono, monospace)' }}>0{number}</text>
   </g>
 }
 
-function VirtualComputer({ position }: { position: NodePosition }) {
-  return <g data-node="employee" transform={transform(position)} fill="none" strokeLinejoin="round" strokeLinecap="round">
-    <path d="M-27 4 L-5 -9 Q-3 -10 0 -9 L27 4 L7 17 Q4 19 2 18 Z" fill="#1b1922" stroke="#9e83ac" strokeWidth=".8"/>
-    <path d="M-27 -1 L-5 -14 Q-3 -15 0 -14 L27 -1 L7 12 Q4 14 2 13 Z" fill="#25202b" stroke="#dbbedf" strokeWidth="1.18"/>
-    <path d="M-15 -1 L-4 -7 L14 0 L4 6 Z" fill="#19151e" stroke="#8d719c" strokeWidth=".75"/>
-    <path d="M-3 -3 L1 -1 L-3 1 M2 2 L6 0" stroke="#e6d1ec" strokeWidth="1.04"/>
-    <path d="M-27 -1 V4 M27 -1 V4 M4 14 V18" stroke="#b49bc1" strokeWidth=".75"/>
+function VirtualComputer({ position, focused, overview }: { position: NodePosition; focused: boolean; overview: boolean }) {
+  return <g data-node="employee" data-focus={focused || undefined} transform={transform(position)}
+    fill="none" strokeLinejoin="round" strokeLinecap="round" opacity={focused || overview ? 1 : .65}>
+    <path d="M-28 4 L-4 -9 Q-1 -11 2 -9 L28 4 L3 19 Q0 20 -3 18 Z" fill="#20192a" stroke="#ab89be" strokeWidth="1"/>
+    <path d="M-28 -1 L-4 -15 Q-1 -17 2 -15 L28 -1 L3 14 Q0 16 -3 13 Z" fill="#292035" stroke="#dbb9ed" strokeWidth={focused ? 1.65 : 1.3}/>
+    <path d="M-9 -4 L-3 -1 L-11 1 M-2 4 L5 6" stroke="#e8d2f5" strokeWidth="1.7"/>
+    <path d="M-28 -1 V4 M28 -1 V4 M0 15 V19" stroke="#b89acb" strokeWidth=".8"/>
   </g>
 }
 
-function RouteBundle({ route, id, compact, focused }: { route: StreamRoute; id: string; compact: boolean; focused: boolean }) {
-  const fades = route.name.startsWith('hub-')
-  const gradient = (index: number) => `${id}-${route.name}-${index}`
-  return <g className="route-bundle" data-bundle={route.name} fill="none" strokeLinecap="round" strokeLinejoin="round">
-    {fades && <defs>{route.strands?.map(({ color }, index) => <linearGradient key={index} id={gradient(index)} x2="100%" y2="0%">
-      <stop offset="0" stopColor={color} stopOpacity=".02"/>
-      <stop offset=".13" stopColor={color} stopOpacity=".47"/>
-      <stop offset=".34" stopColor={color} stopOpacity=".96"/>
-      <stop offset="1" stopColor={color}/>
-    </linearGradient>)}</defs>}
-    {route.strands?.map(({ path, color }, index) => <path key={index} className="filament" d={path}
-      stroke={fades ? `url(#${gradient(index)})` : color} strokeWidth={compact ? .76 : .84} opacity=".67"/>)}
-    <path className={focused ? 'backbone focus' : 'backbone'} data-edge={route.name} data-ink={route.color}
-      d={route.path} stroke={route.color} strokeWidth={compact ? 1.06 : 1.16} strokeOpacity={fades ? .69 : .86}/>
+function routeOpacity(focused: boolean, overview: boolean, compact: boolean) {
+  return focused || overview ? 1 : compact ? .60 : .49
+}
+
+function RouteBundle({ route, focused, overview, compact }: { route: Route; focused: boolean; overview: boolean; compact: boolean }) {
+  return <g className="route-bundle" data-bundle={route.name} data-focus={focused || undefined}
+    fill="none" strokeLinecap="round" opacity={routeOpacity(focused, overview, compact)}>
+    <path data-edge={route.name} data-ink={route.color} d={route.path} stroke="none"/>
+    {route.returnPath && <path data-return-for={route.name} data-ink={route.color} d={route.returnPath} stroke="none"/>}
+    <path className="stream-grain-fallback" d={route.path} stroke={route.color}
+      strokeWidth={focused ? 1.65 : 1.28} strokeDasharray=".28 2.15"/>
   </g>
 }
 
-function DiagramLabels({ compact, wordmark: [x, y] }: { compact: boolean; wordmark: Point }) {
-  const markSize = compact ? 19 : 25
-  return <g className="stream-labels">
-    <image x={x} y={y - markSize * .8} width={markSize} height={markSize} href="/brainoid-logo.png"/>
-    <Label value="Brainoid IO" at={[x + markSize + 7, y]} size={compact ? 17 : 22}/>
-    <Label value="On your Mac" at={[x + markSize + 7, y + (compact ? 15 : 19)]} size={compact ? 11.5 : 13} mutedText/>
-    {!compact && <g fill="none" strokeWidth=".9">
-      <path d="M551 76V87" stroke="#58736f"/>
-      <path d="M782 250V266" stroke="#7c697f"/>
-    </g>}
-    <Label value="Auto-Memory" at={compact ? [274, 52] : [551, 43]} size={compact ? 16.4 : 22} centered/>
-    <Label value={compact ? 'Relevant context' : 'Retrieves relevant context'} at={compact ? [274, 69] : [551, 63]}
-      size={compact ? 11.9 : 13.5} mutedText centered/>
-    <Label value="AI Employee" at={compact ? [17, 240] : [782, 292]} size={compact ? 17.5 : 22} centered={!compact}/>
-    <Label value="Isolated virtual computer" at={compact ? [17, 258] : [782, 313]}
-      size={compact ? 11.9 : 13.5} mutedText centered={!compact}/>
-    <Label value="Example applications" at={compact ? [189, 299] : [1035, 39]} size={compact ? 11.4 : 12} mutedText sans={compact}/>
-  </g>
-}
-
-function createGlint<T extends 'path' | 'circle'>(name: T, attributes: Record<string, string>, layer: SVGGElement) {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', name)
-  for (const [attribute, value] of Object.entries(attributes)) node.setAttribute(attribute, value)
-  node.setAttribute('class', 'edge-motion')
-  node.setAttribute('opacity', '0')
-  layer.append(node)
-  return node
-}
-
-function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cue[], compact: boolean) {
+function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cue[], id: string, compact: boolean) {
+  const ns = 'http://www.w3.org/2000/svg'
   const lights = cues.flatMap(({ edge, delay, reverse }) => {
-    const path = svg.querySelector<SVGPathElement>(`path[data-edge="${edge}"]`)
-    const data = path?.getAttribute('d')
+    const returnGuide = reverse ? svg.querySelector<SVGPathElement>(`path[data-return-for="${edge}"]`) : null
+    const path = returnGuide ?? svg.querySelector<SVGPathElement>(`path[data-edge="${edge}"]`)
     const length = path?.getTotalLength() ?? 0
-    if (!path || !data || length < 1) return []
-    const streak = createGlint('path', {
-      d: data, fill: 'none', stroke: path.dataset.ink ?? ink, 'stroke-width': '1.8',
-      'stroke-linecap': 'round', pathLength: '100', 'stroke-dasharray': '0 110',
-    }, layer)
-    const tip = createGlint('circle', { r: compact ? '1.75' : '2.15', fill: '#f1eee7' }, layer)
-    return [{ path, length, delay, reverse, streak, tip }]
+    if (!path || length < 1) return []
+    const packet = document.createElementNS(ns, 'g')
+    packet.setAttribute('class', 'edge-motion')
+    packet.setAttribute('opacity', '0')
+    packet.dataset.pulseRoute = edge
+    packet.dataset.pulseDirection = reverse ? 'reverse' : 'forward'
+    const particles = Array.from({ length: 6 }, (_, index) => {
+      const grain = document.createElementNS(ns, 'circle')
+      grain.setAttribute('class', index ? 'stream-grain-satellite' : 'stream-grain-carrier')
+      grain.setAttribute('r', String((compact ? .71 : 1) * (index ? 1.5 - index * .18 : 2.7)))
+      grain.setAttribute('fill', index ? path.dataset.ink ?? ink : `url(#${id}-${edge}-carrier)`)
+      packet.append(grain)
+      return grain
+    })
+    layer.append(packet)
+    return [{ path, length, delay, reverse, packet, particles }]
   })
   const start = performance.now()
   let frame = 0
   function paint(now: number) {
     let moving = false
-    for (const { path, length, delay, reverse, streak, tip } of lights) {
+    for (const { path, length, delay, reverse, packet, particles } of lights) {
       const fraction = (now - start - delay) / 1030
       if (fraction < 1) moving = true
       const visible = fraction >= 0 && fraction < 1
       const alpha = visible ? Math.min(1, fraction * 12, (1 - fraction) * 12) : 0
-      tip.setAttribute('opacity', String(alpha))
-      streak.setAttribute('opacity', String(alpha * .9))
+      packet.setAttribute('opacity', String(alpha))
       if (!visible) continue
-      const progress = reverse ? 1 - fraction : fraction
-      const point = path.getPointAtLength(length * progress)
-      tip.setAttribute('cx', String(point.x))
-      tip.setAttribute('cy', String(point.y))
-      const head = progress * 100
-      const span = Math.min(reverse ? 100 - head : head, 1200 / length, 12)
-      streak.setAttribute('stroke-dasharray', `${span} 110`)
-      streak.setAttribute('stroke-dashoffset', String(reverse ? -head : span - head))
+      const head = (reverse ? 1 - fraction : fraction) * length
+      particles.forEach((grain, index) => {
+        const tail = index * (1.35 + .25 * index) * (compact ? .78 : 1)
+        const distance = head + (reverse ? tail : -tail)
+        if (distance < 0 || distance > length) {
+          grain.setAttribute('opacity', '0')
+          return
+        }
+        const point = path.getPointAtLength(distance)
+        const next = path.getPointAtLength(Math.min(length, distance + 1))
+        const dx = next.x - point.x, dy = next.y - point.y
+        const offset = Math.sin(index * 2.7) * (compact ? 1.15 : 1.7) / (Math.hypot(dx, dy) || 1)
+        grain.setAttribute('cx', String(point.x - dy * offset))
+        grain.setAttribute('cy', String(point.y + dx * offset))
+        grain.setAttribute('opacity', String(1 - index * .12))
+      })
     }
     if (moving) frame = requestAnimationFrame(paint)
     else layer.replaceChildren()
@@ -231,18 +203,81 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
   }
 }
 
-export function MemoryStreamGraphic({ compact, step, active }: { compact: boolean; step: number; active: boolean }) {
-  const variant = compact ? 'portrait' : 'wide'
-  const layout = layouts[variant]
+export function MemoryStreamGraphic({ step, active, compact = false, overview = false }: {
+  step: number; active: boolean; compact?: boolean; overview?: boolean;
+}) {
+  const layout = compact ? layouts.compact : layouts.wide
   const id = 'memory-stream-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const graphic = useRef<SVGSVGElement>(null)
+  const grainCanvas = useRef<HTMLCanvasElement>(null)
   const glints = useRef<SVGGElement>(null)
   const cues = stepCues[step] ?? stepCues[0]
+  const redrawGrains = useRef<() => void>(() => {})
+  const grainOpacity = useRef<readonly number[]>([])
+  const hubFocused = !overview && step === 0
+  const memoryFocused = !overview && step === 1
+  const employeeFocused = !overview && step === 2
+  const applicationsFocused = !overview && step === 3
+  const labelOpacity = (focused: boolean) => focused || overview ? 1 : .78
+
+  useEffect(() => {
+    const svg = graphic.current
+    const canvas = grainCanvas.current
+    if (!svg || !canvas) return
+    let painter: ReturnType<typeof createGrainConnections>
+    const all = layout.routes.map(() => 1)
+    const [width, height] = layout.size
+
+    function sync() {
+      const matrix = svg?.getScreenCTM()
+      if (!canvas || !svg || !matrix || svg.getBoundingClientRect().width <= 0) return
+      if (!painter) {
+        const geometry = layout.routes.map((route, source) => {
+          const backbone = svg.querySelector<SVGPathElement>(`path[data-edge="${route.name}"]`)!
+          const length = backbone.getTotalLength()
+          return {
+            source, color: route.color, pigments: route.pigments, followPath: true,
+            at(progress: number) {
+              const { x, y } = backbone.getPointAtLength(length * progress)
+              return [x, y, 0] as const
+            },
+          }
+        })
+        painter = createGrainConnections(canvas, geometry)
+      }
+      if (!painter) return
+      const dpr = Math.min(2, Math.max(1, (devicePixelRatio || 1) * Math.hypot(matrix.a, matrix.b)))
+      painter.draw({
+        width, height, dpr, scale: compact ? 88 : 143, project: ([x, y]) => [x, y],
+        linkEnds: all, linkProgress: all, linkOpacity: grainOpacity.current,
+      })
+      if (!canvas.hasAttribute('data-grain-painted')) {
+        canvas.setAttribute('data-grain-painted', '')
+        svg.querySelectorAll('.stream-grain-fallback').forEach(path => path.setAttribute('visibility', 'hidden'))
+      }
+    }
+
+    redrawGrains.current = sync
+    const resize = new ResizeObserver(sync)
+    resize.observe(svg)
+    return () => {
+      resize.disconnect()
+      painter?.clear()
+      canvas.removeAttribute('data-grain-painted')
+      svg.querySelectorAll('.stream-grain-fallback').forEach(path => path.removeAttribute('visibility'))
+      redrawGrains.current = () => {}
+    }
+  }, [compact, layout])
+
+  useEffect(() => {
+    grainOpacity.current = layout.routes.map(route => routeOpacity(cues.some(({ edge }) => edge === route.name), overview, compact))
+    redrawGrains.current()
+  }, [compact, cues, layout, overview])
 
   useEffect(() => {
     const svg = graphic.current
     const layer = glints.current
-    if (!active || !svg || !layer || !cues.length) return
+    if (overview || !active || !svg || !layer || !cues.length) return
     const preference = matchMedia('(prefers-reduced-motion: reduce)')
     let inView = false
     let playingView = false
@@ -253,7 +288,7 @@ export function MemoryStreamGraphic({ compact, step, active }: { compact: boolea
       if (visible === playingView) return
       playingView = visible
       stop?.()
-      stop = visible ? animateGlints(svg, layer, cues, compact) : undefined
+      stop = visible ? animateGlints(svg, layer, cues, id, compact) : undefined
     }
 
     const intersection = new IntersectionObserver(([entry]) => {
@@ -272,43 +307,65 @@ export function MemoryStreamGraphic({ compact, step, active }: { compact: boolea
       document.removeEventListener('visibilitychange', sync)
       stop?.()
     }
-  }, [active, compact, cues])
+  }, [active, compact, cues, id, overview])
 
-  return <svg ref={graphic} className={`how-it-graphic how-it-graphic-${variant} memory-stream`} viewBox={layout.viewBox}
+  return <svg ref={graphic} className={`how-it-graphic how-it-graphic-${compact ? 'compact' : 'wide'} memory-stream`}
+    viewBox={layout.viewBox} data-frame={overview ? 'overview' : compact ? 'compact' : 'wide'}
     role="img" aria-labelledby={`${id}-title ${id}-description`} focusable="false">
     <title id={`${id}-title`}>Inside project memory</title>
     <desc id={`${id}-description`}>Brainoid IO holds the connected knowledge library on your Mac and exchanges context with Auto-Memory. Brainoid IO connects directly to an AI Employee. Auto-Memory independently supplies relevant context to the employee, which works in an isolated virtual computer. The four example applications are Email Assistant, 24/7 IT Monitoring, Customer Service and Co-Scientist.</desc>
+    <defs>{layout.routes.map(route => <radialGradient key={route.name} id={`${id}-${route.name}-carrier`} cx="30%" cy="26%" r="72%">
+      <stop offset="0" stopColor="#fff8e9"/>
+      <stop offset=".44" stopColor={route.color}/>
+      <stop offset="1" stopColor={route.color} stopOpacity=".42"/>
+    </radialGradient>)}</defs>
+    <g className="stream-wires" aria-hidden="true">
+      {layout.routes.map(route => <RouteBundle key={route.name} route={route} compact={compact} overview={overview}
+        focused={!overview && cues.some(({ edge }) => edge === route.name)}/>)}
+      <foreignObject width={layout.size[0]} height={layout.size[1]} pointerEvents="none">
+        <canvas ref={grainCanvas} className="stream-grain-canvas" style={{ display: 'block', width: '100%', height: '100%' }}/>
+      </foreignObject>
+    </g>
     <g className="stream-field" aria-hidden="true">
-      <g data-node="hub" data-memory-field="" transform={transform(layout.field)}>
-        <image x="-184" y="-164" width="368" height="278" href="/brainoid-memory-field.webp"/>
+      <g data-node="hub" data-focus={hubFocused || undefined} data-memory-field="" transform={transform(layout.sphere)}
+        opacity={hubFocused || overview ? 1 : .54}>
+        <image x="-100" y="-100" width="200" height="200" href="/images/brainoid-memory-orb.webp"/>
       </g>
     </g>
-    <g className="stream-wires" aria-hidden="true">
-      {layout.routes.map(route => <RouteBundle key={route.name} id={id} route={route} compact={compact}
-        focused={cues.some(({ edge }) => edge === route.name)}/>)}
+    <g className="stream-nodes" aria-hidden="true">
+      <MemoryIndex focused={memoryFocused} position={layout.memory} overview={overview}/>
+      <VirtualComputer focused={employeeFocused} position={layout.employee} overview={overview}/>
     </g>
     <g className="stream-glints" ref={glints} aria-hidden="true" pointerEvents="none"/>
-    <g className="stream-nodes" aria-hidden="true">
-      <MemoryLens position={layout.memory}/>
-      <VirtualComputer position={layout.employee}/>
-      {compact && <>
-        <Terminal at={[175, 61]} color={memoryInk} radius={2}/><Terminal at={[272, 103]} color={memoryInk} radius={2}/>
-        <Terminal at={[184, 120]} color={employeeInk} radius={2}/><Terminal at={[169, 237]} color={employeeInk} radius={2}/>
-        <Terminal at={[290, 129]} color={contextInk} radius={2}/><Terminal at={[188, 241]} color={contextInk} radius={2}/>
-        {portraitPorts.map((port, index) => <Terminal key={applications[index].name} at={port} color={applications[index].color} radius={1.45}/>)}
-      </>}
+    <g className="stream-labels" aria-hidden="true">
+      <g data-label="memory" data-focus={memoryFocused || undefined} opacity={labelOpacity(memoryFocused)}>
+        <Label value="Auto-Memory" at={compact ? [150, 25] : [515, 27]} size={compact ? 14 : 23} centered/>
+        <Label value="Retrieves relevant context" at={compact ? [150, 38] : [515, 47]} size={compact ? 9.5 : 15} secondary centered/>
+        {memoryFocused && <StepMarker number={2} at={layout.markers[0]} compact={compact}/>}
+      </g>
+      <g data-label="employee" data-focus={employeeFocused || undefined} opacity={labelOpacity(employeeFocused)}>
+        {!compact && <path d="M764 188 V225" fill="none" stroke={employeeInk} strokeWidth=".85"/>}
+        <Label value="AI Employee" at={compact ? [169, 164] : [764, 252]} size={compact ? 14.2 : 22.5} centered/>
+        <Label value="Isolated virtual computer" at={compact ? [169, 178] : [764, 272]} size={compact ? 9.6 : 14.5} secondary centered/>
+        {employeeFocused && <StepMarker number={3} at={layout.markers[1]} compact={compact}/>}
+      </g>
+      <g data-label="applications" data-focus={applicationsFocused || undefined} opacity={labelOpacity(applicationsFocused)}>
+        <Label value="Example applications" at={compact ? [246, 26] : [1028, 40]} size={compact ? 10.5 : 14} secondary/>
+        {applicationsFocused && <StepMarker number={4} at={layout.markers[2]} compact={compact}/>}
+      </g>
     </g>
     <g aria-hidden="true">
-      <DiagramLabels compact={compact} wordmark={layout.wordmark}/>
       {applications.map(({ name, label, color }, index) => {
-        const terminal = layout.outputs[index]
-        const [x, y] = terminal
-        const ledX = x + (compact ? 8 : 13)
-        const ledHalf = compact ? 8 : 10
-        return <g key={name} data-node={name} className="stream-application">
-          <Terminal at={terminal} color={color} radius={compact ? 2.05 : 2.65}/>
-          <path d={`M${ledX} ${y - ledHalf} V${y + ledHalf}`} stroke={color} strokeWidth=".9"/>
-          <Label value={label} at={[x + (compact ? 16 : 24), y + (compact ? 3.9 : 5)]} size={compact ? 13.25 : 17}/>
+        const [x, y] = layout.outputs[index]
+        const lines = compactApplicationLabels[index]
+        return <g key={name} data-node={name} data-focus={applicationsFocused || undefined}
+          className="stream-application" opacity={labelOpacity(applicationsFocused)}>
+          <circle cx={x} cy={y} r={compact ? 2 : 2.8} stroke={color} fill={surface} strokeWidth={applicationsFocused ? 1.4 : 1.1}/>
+          <path d={`M${x + (compact ? 6 : 12)} ${y - 8} V${y + 8}`} stroke={color} strokeWidth=".8"/>
+          {compact ? <text x={x + 13} y={lines.length === 1 ? y + 4 : y - 1.5} fontSize="13.1" letterSpacing="-.35" aria-label={label}
+            style={{ fill: ink, fontFamily: 'var(--mono, monospace)' }}>
+            {lines.map((line, row) => <tspan key={line} x={x + 13} dy={row ? 12.8 : 0}>{line}</tspan>)}
+          </text> : <Label value={label} at={[x + 23, y + 5.4]} size={18}/>}
         </g>
       })}
     </g>

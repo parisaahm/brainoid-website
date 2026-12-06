@@ -12,7 +12,6 @@ export function createMapHandoff(track: HTMLElement) {
   const section = track.querySelector<HTMLElement>('#how-it-works')
   if (!section) return null
   const chapter = section
-  const targets = [...chapter.querySelectorAll<SVGGElement>('.how-it-figure .memory-stream [data-memory-field]')]
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
   if (!context) return null
@@ -27,6 +26,7 @@ export function createMapHandoff(track: HTMLElement) {
   let lastHash = location.hash
   let approach: Approach | null = null
   let settling: Settle | null = null
+  let landingTarget: SVGGElement | undefined
   let reverseScale = 1
   let styledPhase: number | null = null
   let styledConceal = 0
@@ -66,7 +66,7 @@ export function createMapHandoff(track: HTMLElement) {
     if (y < start) {
       const phase = clamp(raw)
       // If a reader reverses during the final wheel settle, resume from the
-      // visible morph rather than jumping to the uncorrected scroll position.
+      // visible point in the flight.
       if (settling) reverseScale = phase > 0 ? Math.min(1, settlePhase(settling, now) / phase) : 1
       else if (raw <= 0) reverseScale = 1
       settling = null
@@ -126,20 +126,26 @@ export function createMapHandoff(track: HTMLElement) {
     const isFlight = phase > 0 || settling !== null
     const [originX, originY] = project(CONNECTED_ORB_CENTER)
     const originScale = orbRadius / MEMORY_ORB_RADIUS
-    let x = originX, visualY = originY, scale = originScale, morph = 0
+    let x = originX, visualY = originY, scale = originScale
+    let arrived = 0
     if (isFlight) {
-      const visible = targets.find(node => (node.ownerSVGElement?.getBoundingClientRect().width ?? 0) > 0)
-      const target = visible?.getScreenCTM()
+      // A selected scene can replace its SVG. Reacquire the rendered step-one sphere.
+      if (!landingTarget?.isConnected || landingTarget.getBoundingClientRect().width <= 0) {
+        landingTarget = [...chapter.querySelectorAll<SVGGElement>('.how-it-figure .memory-stream [data-memory-field]')]
+          .find(node => node.getBoundingClientRect().width > 0)
+      }
+      const target = landingTarget?.getScreenCTM()
       if (!target) {
         clear()
-        return atRest
+        return mapInView ? staticMap : atRest
       }
       const travel = ramp(phase, .18, .92)
       const arc = Math.sin(Math.PI * travel)
       x = lerp(originX, target.e, travel)
       visualY = lerp(originY, target.f, travel) - arc * Math.min(28, height * .036)
-      scale = lerp(originScale, Math.hypot(target.a, target.b), travel) * (1 + .22 * arc)
-      morph = ramp(phase, .20, .88)
+      scale = lerp(originScale, Math.hypot(target.a, target.b), travel) * (1 + .08 * arc)
+      // Exchange the two textures only after both spheres share the same center and scale.
+      arrived = ramp(phase, .92, 1)
     }
 
     const dpr = Math.min(devicePixelRatio || 1, 1.5)
@@ -150,8 +156,8 @@ export function createMapHandoff(track: HTMLElement) {
     }
     ctx.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    ctx.globalAlpha = alpha
-    const drawn = orb.draw(ctx, morph, x, visualY, scale, reducedMotion ? 0 : now / 1000)
+    ctx.globalAlpha = alpha * (1 - arrived)
+    const drawn = orb.draw(ctx, 0, x, visualY, scale, reducedMotion ? 0 : now / 1000)
     if (!drawn) {
       approach = null
       clear()
@@ -162,7 +168,7 @@ export function createMapHandoff(track: HTMLElement) {
     if (!reducedMotion && y < start) approach = phase < .96 ? { phase } : null
     // Apply the stage styling by the time even the map's leading edge enters.
     const incoming = !reducedMotion && (mapInView || isFlight)
-    styleFlight(incoming ? phase : null, reducedMotion ? 0 : ramp(raw, -.15, .10))
+    styleFlight(incoming ? phase : null, reducedMotion ? 0 : ramp(raw, -.15, .10) * (1 - arrived))
     const amount = ramp(phase, .075, .64)
     return { opacity: 1 - ramp(amount, .06, .83), settling: settling !== null, replacesCore: true }
   }

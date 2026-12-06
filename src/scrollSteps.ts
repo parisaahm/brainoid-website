@@ -30,13 +30,11 @@ export function mountScrollSteps(
   let wheelDistance = 0
   let advanced = false
   let documentGestureHandled = false
+  let lastWheelDistance = 0
+  let stepWheelDistance = 0
+  let wheelStopY = 0
   let near = false
   let manualReading: { y: number; beat: number } | null = null
-  let previousY = window.scrollY
-  let nativeDirection = 0
-  let nativeStepAt = -Infinity
-  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-  let explicitNavigation = Boolean(location.hash) || navigation?.type === 'back_forward' || navigation?.type === 'reload'
 
   function show(index: number) {
     if (selected === index) return
@@ -86,7 +84,6 @@ export function mountScrollSteps(
     }
     if (pinned || (documentScroll && last >= 0)) update()
     else { selected = -1; onStep(0) }
-    previousY = window.scrollY
   }
   function navigate(index: number) {
     if (index < 0 || index > last) return
@@ -103,8 +100,6 @@ export function mountScrollSteps(
     const top = Math.round(start + index * stride)
     window.scrollTo({ top, behavior: 'instant' })
     if (documentScroll) {
-      // A stage button can jump several stops. Its scroll event already has a destination.
-      previousY = window.scrollY
       update()
     } else show(index)
   }
@@ -112,8 +107,9 @@ export function mountScrollSteps(
     return pinned && position() >= -2 && position() <= last * stride + 2 &&
       selected + direction >= 0 && selected + direction <= last
   }
-  function documentStop(direction: number, distance: number, at = position()) {
+  function documentStop(direction: number, distance: number) {
     if (!pinned) return
+    const at = position()
     const end = last * stride
     // Stop at the chapter boundary even when the incoming delta would cross
     // multiple steps before the next scroll event.
@@ -125,83 +121,64 @@ export function mountScrollSteps(
     if (next >= 0 && next <= last) return next
     if (direction > 0 && options.nextSection) return 'exit'
   }
-  function followStop(stop: number | 'exit', direction: number, moveFocus = false) {
+  function followStop(stop: number | 'exit', moveFocus = false) {
     if (stop === 'exit') {
       if (moveFocus) options.nextSection?.focus({ preventScroll: true })
       options.nextSection?.scrollIntoView({ block: 'start', behavior: 'instant' })
     } else navigate(stop)
-    previousY = window.scrollY
-    nativeStepAt = performance.now()
-    nativeDirection = direction
-  }
-  function allowNavigation() { explicitNavigation = true; nativeStepAt = -Infinity }
-  function resumeReading() { explicitNavigation = false }
-  function syncLayoutScroll() {
-    previousY = window.scrollY
-    nativeStepAt = -Infinity
-    update()
-  }
-  function linkClick(event: MouseEvent) {
-    if (event.target instanceof Element && event.target.closest('a[href]')) allowNavigation()
-  }
-  // Native pans, inertial scrolling and embedded browsers can move the
-  // document without sending a cancelable wheel or touch event.
-  function documentMoved() {
-    const y = window.scrollY
-    const delta = y - previousY
-    const fromY = previousY
-    previousY = y
-    if (!pinned || explicitNavigation || !delta) { schedule(); return }
-    const direction = Math.sign(delta)
-    const now = performance.now()
-    if (direction === nativeDirection && now - nativeStepAt < 160) {
-      window.scrollTo({ top: fromY, behavior: 'instant' })
-      previousY = window.scrollY
-      nativeStepAt = now
-      return
-    }
-    const stop = documentStop(direction, Math.abs(delta), position() - delta)
-    if (stop !== undefined) followStop(stop, direction)
-    schedule()
   }
   function isInsideDialog(target: EventTarget | null) {
     return target instanceof Element && target.closest('dialog[open]') !== null
   }
   function documentWheel(event: WheelEvent) {
-    resumeReading()
-    if (!pinned || event.ctrlKey || !event.cancelable || !event.deltaY ||
+    if (!pinned || event.defaultPrevented || event.ctrlKey || !event.cancelable || !event.deltaY ||
       Math.abs(event.deltaX) > Math.abs(event.deltaY) || isInsideDialog(event.target)) return
 
     const direction = Math.sign(event.deltaY)
     const now = performance.now()
-    if (now - lastWheel > 160 || direction !== wheelDirection) {
+    const distance = Math.abs(event.deltaY) * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1)
+    const gap = now - lastWheel
+    const previousDistance = lastWheelDistance
+    lastWheelDistance = distance
+    if (gap > 160 || direction !== wheelDirection || (documentGestureHandled && Math.abs(scrollY - wheelStopY) > 2)) {
       documentGestureHandled = false
       wheelDistance = 0
     }
     lastWheel = now
     wheelDirection = direction
-    // An inertial tail belongs to the gesture that reached the current stop,
-    // including the gesture that just entered or left the chapter.
-    if (documentGestureHandled) { event.preventDefault(); return }
 
-    const distance = Math.abs(event.deltaY) * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1)
+    if (documentGestureHandled) {
+      // A fading trackpad tail stays on this scene. A renewed push or a
+      // continuously turning wheel can advance again without going idle.
+      if (distance < previousDistance * .85) wheelDistance = 0
+      wheelDistance += distance
+      const elapsed = now - steppedAt
+      const newPush = distance >= 8 && distance > previousDistance * 1.5
+      const nextClick = gap >= 65 && distance >= 40 && distance >= previousDistance * .9
+      const sustained = elapsed >= 340 && wheelDistance >= 72 && (distance >= stepWheelDistance * .6 || elapsed >= 650)
+      if (!(elapsed >= 90 && (newPush || nextClick)) && !sustained) { event.preventDefault(); return }
+      documentGestureHandled = false
+      wheelDistance = 0
+    }
     const stop = documentStop(direction, distance)
     if (stop === undefined) return
     event.preventDefault()
     wheelDistance += distance
     if (stop !== selected && wheelDistance < 8) return
     documentGestureHandled = true
-    followStop(stop, direction)
+    steppedAt = now
+    stepWheelDistance = distance
+    wheelDistance = 0
+    followStop(stop)
+    wheelStopY = scrollY
   }
   function documentKey(event: KeyboardEvent) {
-    if (['Home', 'End', 'Tab'].includes(event.key)) { allowNavigation(); return }
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || isInsideDialog(event.target)) return
     if (event.target instanceof Element && event.target.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
     const pageKey = event.key === 'PageDown' || event.key === 'PageUp' || event.key === ' '
     const direction = pageKey ? (event.key === 'PageUp' || event.shiftKey ? -1 : 1) :
       event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (!direction) return
-    resumeReading()
     let stop: number | 'exit' | undefined
     if (pinned) stop = documentStop(direction, pageKey ? innerHeight * .875 : 40)
     else {
@@ -214,7 +191,7 @@ export function mountScrollSteps(
     }
     if (stop === undefined) return
     event.preventDefault()
-    if (!event.repeat) followStop(stop, direction, true)
+    if (!event.repeat) followStop(stop, true)
   }
   function wheel(event: WheelEvent) {
     if (event.ctrlKey || !event.cancelable || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
@@ -262,7 +239,7 @@ export function mountScrollSteps(
     event.preventDefault()
     if (Math.abs(dy) < 25) return
     touchHandled = true
-    followStop(stop, direction)
+    followStop(stop)
   }
   const visible = new IntersectionObserver(([entry]) => {
     panel.toggleAttribute('data-in-view', entry.isIntersecting)
@@ -284,18 +261,13 @@ export function mountScrollSteps(
   if (documentScroll) {
     window.addEventListener('wheel', documentWheel, { passive: false })
     window.addEventListener('keydown', documentKey)
-    window.addEventListener('click', linkClick, true)
-    window.addEventListener('focusin', allowNavigation)
-    window.addEventListener('hashchange', allowNavigation)
-    window.addEventListener('popstate', allowNavigation)
-    window.addEventListener('touchstart', resumeReading, { passive: true })
-    window.addEventListener('scrollend', resumeReading)
-    stage.addEventListener(layoutScroll, syncLayoutScroll)
+    stage.addEventListener(layoutScroll, update)
   }
   stage.addEventListener('touchstart', touchStart, { passive: true })
   stage.addEventListener('touchmove', touchMove, { passive: false })
-  const onScroll = documentScroll ? documentMoved : schedule
-  window.addEventListener('scroll', onScroll, { passive: true })
+  // The native scrollbar, accessibility tools and browser restoration own
+  // their scroll position. Only observe them to update the displayed scene.
+  window.addEventListener('scroll', schedule, { passive: true })
   window.addEventListener('resize', measure)
   measure()
   function dispose() {
@@ -305,15 +277,9 @@ export function mountScrollSteps(
     nearby.disconnect()
     stage.removeEventListener('touchstart', touchStart)
     stage.removeEventListener('touchmove', touchMove)
-    stage.removeEventListener(layoutScroll, syncLayoutScroll)
+    stage.removeEventListener(layoutScroll, update)
     window.removeEventListener('keydown', documentKey)
-    window.removeEventListener('scroll', onScroll)
-    window.removeEventListener('click', linkClick, true)
-    window.removeEventListener('focusin', allowNavigation)
-    window.removeEventListener('hashchange', allowNavigation)
-    window.removeEventListener('popstate', allowNavigation)
-    window.removeEventListener('touchstart', resumeReading)
-    window.removeEventListener('scrollend', resumeReading)
+    window.removeEventListener('scroll', schedule)
     window.removeEventListener('resize', measure)
     window.removeEventListener('wheel', wheel)
     window.removeEventListener('wheel', documentWheel)
