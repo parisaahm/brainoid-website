@@ -1,6 +1,8 @@
 import { clamp, lerp, ramp } from './choreography'
 import { CONNECTED_ORB_CENTER, type Point } from './formations'
 import { createMemoryOrb, MEMORY_ORB_RADIUS } from './memory-orb'
+import { particlePointer } from './pointer-field'
+import { warpParticlePixels } from './warp-particles'
 
 type Project = (point: Point) => readonly [number, number]
 type Approach = { phase: number; crossedAt?: number }
@@ -13,7 +15,7 @@ export function createMapHandoff(track: HTMLElement) {
   if (!section) return null
   const chapter = section
   const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d')
+  const context = canvas.getContext('2d',{willReadFrequently:true})
   if (!context) return null
   const ctx = context
   const orb = createMemoryOrb()
@@ -162,6 +164,10 @@ export function createMapHandoff(track: HTMLElement) {
       approach = null
       clear()
       return atRest
+    }
+    const cursor=particlePointer.sample()
+    if(cursor.strength>0 && Math.hypot(cursor.x-x,cursor.y-visualY)<scale*MEMORY_ORB_RADIUS+cursor.radius){
+      warpParticlePixels(ctx,cursor.x*dpr,cursor.y*dpr,cursor.radius*dpr,cursor.strength)
     }
 
     canvas.hidden = false

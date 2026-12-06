@@ -1,6 +1,8 @@
 import { groupColor } from '../knowledge'
 import type { Point } from './formations'
 import { randomSource } from './random'
+import { particlePointer, repelOffset, type ParticlePointer } from './pointer-field'
+import { pointerInPlane } from './warp-particles'
 
 export type GrainConnectionFrame = {
   width: number
@@ -155,7 +157,7 @@ function geometryKey(frame: GrainConnectionFrame, routes: readonly GrainConnecti
 // Time advances from each source (path[0]) toward its contact on the orb. The
 // short, uneven tail makes the direction legible even between two nearby frames.
 function drawCurrent(ctx: CanvasRenderingContext2D, route: RoutePaint, pigment: ReturnType<typeof palette>,
-  reveal: number, time: number, routeIndex: number) {
+  reveal: number, time: number, routeIndex: number, pointer?:ParticlePointer) {
   const size = .64 + route.size * .57
   for (let packet = 0; packet < 2; packet++) {
     const head = (time / (2.65 + routeIndex * .14) + routeIndex * .213 + packet * .53) % 1
@@ -165,8 +167,12 @@ function drawCurrent(ctx: CanvasRenderingContext2D, route: RoutePaint, pigment: 
       const t = along * pathSteps, step = Math.floor(t), mix = t - step
       const a = route.path[step], b = route.path[step + 1]
       const offset = tail === 0 ? 0 : Math.sin(tail * 2.7 + routeIndex + packet) * size * (1.1 + tail * .2)
-      const x = between(a.x,b.x,mix) + a.nx * offset
-      const y = between(a.y,b.y,mix) + a.ny * offset
+      let x = between(a.x,b.x,mix) + a.nx * offset
+      let y = between(a.y,b.y,mix) + a.ny * offset
+      if(pointer){
+        const [dx,dy]=repelOffset(x-pointer.x,y-pointer.y,pointer.radius,pointer.strength,along)
+        x+=dx; y+=dy
+      }
       const fade = clamp(along / .035,0,1) * clamp((1-along) / .045,0,1) * revealOpacity(along,reveal)
       ctx.globalAlpha = fade * (1 - tail * .115)
       const radius = size * (tail === 0 ? 3.35 : 1.96 - tail * .21)
@@ -218,11 +224,19 @@ export function createGrainConnections(canvas: HTMLCanvasElement, routes: readon
 
     const geometry = geometryKey(frame, routes)
     const emphasis = frame.linkOpacity?.map(value => Math.round(value * 1000)).join('/') ?? ''
-    const drawing = `${geometry}:${reveal.map(value => Math.round(value * 1000)).join('/')}:${emphasis}`
     if (geometry !== layoutKey) {
       paints = routes.map((route, index) => routePaint(route, frame, clamp(frame.linkEnds[index] ?? 0, 0, 1), patterns[index]))
       layoutKey = geometry
     }
+    let pointer:ParticlePointer|undefined
+    if(particlePointer.sample().strength>0){
+      const box=canvas.getBoundingClientRect()
+      const p=pointerInPlane(box.left,box.top,box.width/width)
+      // Keep the cached strands intact when a pointer only passes through empty diagram space.
+      if(p && paints.some(paint=>paint.path.some(point=>(point.x-p.x)**2+(point.y-p.y)**2<(p.radius+20*paint.size)**2))) pointer=p
+    }
+    const pointerKey=pointer?`${pointer.x.toFixed(1)},${pointer.y.toFixed(1)},${pointer.radius.toFixed(2)},${pointer.strength.toFixed(3)}`:''
+    const drawing = `${geometry}:${reveal.map(value => Math.round(value * 1000)).join('/')}:${emphasis}:${pointerKey}`
 
     const px = Math.max(1, Math.round(width * dpr)), py = Math.max(1, Math.round(height * dpr))
     // Keep the textured strands cached. Only the travelling grains need painting at rest.
@@ -235,7 +249,7 @@ export function createGrainConnections(canvas: HTMLCanvasElement, routes: readon
       flow.setTransform(px/width,0,0,py/height,0,0)
       flow.clearRect(0,0,width,height)
       for (let i = 0; i < paints.length; i++) {
-        if (reveal[i] > 0) drawCurrent(flow,paints[i],palettes[i][0],reveal[i],frame.flowTime,i)
+        if (reveal[i] > 0) drawCurrent(flow,paints[i],palettes[i][0],reveal[i],frame.flowTime,i,pointer)
       }
       flow.globalAlpha = 1
     } else if (flowCanvas && !flowCanvas.hidden) {
@@ -249,6 +263,11 @@ export function createGrainConnections(canvas: HTMLCanvasElement, routes: readon
     }
     ctx.setTransform(px / width, 0, 0, py / height, 0, 0)
     ctx.clearRect(0, 0, width, height)
+    const position=(grain:PaintedGrain)=>{
+      if(!pointer)return grain
+      const [dx,dy]=repelOffset(grain.x-pointer.x,grain.y-pointer.y,pointer.radius,pointer.strength,grain.keep)
+      return dx===0 && dy===0 ? grain : {x:grain.x+dx,y:grain.y+dy}
+    }
     for (let index = 0; index < paints.length; index++) {
       const progress = reveal[index]
       if (progress <= 0) continue
@@ -262,7 +281,7 @@ export function createGrainConnections(canvas: HTMLCanvasElement, routes: readon
       const { grains, beads } = paint
       for (const grain of grains) {
         if (grain.along >= progress) break
-        const { x, y } = grain
+        const { x, y } = position(grain)
         const radius = grain.radius * (.47 + .53 * paint.size)
         ctx.fillStyle = pigment(grain).fine[grain.tone]
         ctx.globalAlpha = opacity * grain.opacity * revealOpacity(grain.along, progress)
@@ -275,7 +294,7 @@ export function createGrainConnections(canvas: HTMLCanvasElement, routes: readon
       }
       for (const grain of beads) {
         if (grain.along >= progress) break
-        const { x, y } = grain
+        const { x, y } = position(grain)
         const radius = grain.radius * paint.size
         ctx.globalAlpha = opacity * grain.opacity * revealOpacity(grain.along, progress)
         ctx.drawImage(pigment(grain).bead, x - radius, y - radius, radius * 2, radius * 2)

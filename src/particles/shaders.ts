@@ -10,6 +10,7 @@ in vec4 aOpeningGrain;
 in vec2 aGraph;
 in float aRidgeFinish;
 uniform vec2 uSize, uCenter;
+uniform vec4 uPointer;
 uniform float uBlend;
 uniform bool uSeparating;
 uniform vec3 uPeelPhases[4], uSourceTravel[4];
@@ -90,6 +91,15 @@ void main() {
     float travel = progress*(1.0+progress*(1.0-progress));
     xy = mix(mix(mix(start,bend,travel),mix(bend,xy,travel),travel),xy,uOpeningWeight);
     intakePresence = 1.0-smoothstep(.18,.75,progress);
+  }
+  // uPointer is in the same projected CSS-pixel space as xy, at any screen density.
+  vec2 away = xy-uPointer.xy;
+  float distanceToMouse = length(away);
+  if(uPointer.w>0.0 && distanceToMouse<uPointer.z){
+    float t = distanceToMouse/uPointer.z;
+    vec2 direction = distanceToMouse>.001 ? away/distanceToMouse : vec2(cos(seed*6.2831853),sin(seed*6.2831853));
+    float depthWeight = mix(.28,1.0,smoothstep(-1.05,.95,p.z))*(1.0-ridge*anchor);
+    xy += direction*(.55*uPointer.z*uPointer.w*depthWeight*(1.0-t)*(1.0-t)*(1.0+2.0*t));
   }
   gl_Position = vec4(xy*2.0/uSize,-p.z*.11,1.0);
 

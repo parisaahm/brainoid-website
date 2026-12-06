@@ -1,4 +1,5 @@
 import { memo, useId, type CSSProperties } from 'react'
+import { inkStroke, ParticleInk } from './ParticleInk'
 
 const layers = ['#eea56e', '#69c9c8', '#88a9e6', '#c18ad7', '#de83a6']
 const plane = 'matrix(1.1 .46 -1.1 .46 0 0)'
@@ -17,10 +18,15 @@ const particles = Array.from({ length: 112 }, (_, i) => {
   }
 })
 
+const sourceStrokes = [...new Set(particles.map(p=>p.color))].flatMap(color=>
+  [1.35,2.8].map(radius=>inkStroke(
+    particles.filter(p=>p.color===color && p.radius===radius).map(p=>[p.x,p.y]),
+    radius*2,color,
+  )).filter(stroke=>stroke.points.length),
+)
+
 const Surface = memo(function Surface({ index }: { index: number }) {
-  if (index === 0) return <g className="ks-ink">
-    {particles.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={p.radius} fill={p.color} />)}
-  </g>
+  if (index === 0) return <ParticleInk strokes={sourceStrokes} className="ks-ink"/>
   if (index === 1) return <g className="ks-ink">
     <path className="ks-trace" d="M-53-28-20-9 15-40 46-14 23 14 44 39M-20-9-40 30-4 40 23 14-20-9M-4 40 4 4 46-14" />
     {[[ -53,-28 ],[ -20,-9 ],[ 15,-40 ],[ 46,-14 ],[ 23,14 ],[ 44,39 ],[ -40,30 ],[ -4,40 ],[ 4,4 ]].map(([x,y], i) =>

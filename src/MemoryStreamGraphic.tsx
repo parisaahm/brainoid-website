@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { EMPLOYEES } from './knowledge'
 import { animateMemoryCard, MemoryIndex, memoryIndexPorts } from './MemoryIndex'
 import { createGrainConnections } from './particles/grain-connections'
+import { particlePointer, repelOffset } from './particles/pointer-field'
+import { pointerInPlane, warpParticlePixels } from './particles/warp-particles'
 
 type ApplicationEdge = `application-${1 | 2 | 3 | 4}`
 type Edge = 'hub-memory' | 'hub-employee' | 'memory-employee' | ApplicationEdge
@@ -172,6 +174,8 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
   const start = performance.now()
   let frame = 0
   function paint(now: number) {
+    const matrix=particlePointer.sample().strength>0 ? svg.getScreenCTM() : null
+    const pointer=matrix ? pointerInPlane(matrix.e,matrix.f,Math.hypot(matrix.a,matrix.b)) : undefined
     let moving = false
     for (const { path, length, delay, reverse, duration, lane, packet, particles } of lights) {
       const fraction = (now - start - delay) / duration
@@ -194,8 +198,13 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
         const scatter = Math.sin(index * 2.7) * (compact ? 1.15 : 1.7)
         const separation = lane * (compact ? .68 : 1) * Math.sin(Math.PI * distance / length)
         const offset = (scatter + separation) / (Math.hypot(dx, dy) || 1)
-        grain.setAttribute('cx', String(point.x - dy * offset))
-        grain.setAttribute('cy', String(point.y + dx * offset))
+        let x=point.x-dy*offset, y=point.y+dx*offset
+        if(pointer){
+          const shift=repelOffset(x-pointer.x,y-pointer.y,pointer.radius,pointer.strength,index*.19)
+          x+=shift[0];y+=shift[1]
+        }
+        grain.setAttribute('cx', String(x))
+        grain.setAttribute('cy', String(y))
         grain.setAttribute('opacity', String(1 - index * .12))
       })
     }
@@ -219,6 +228,65 @@ function playCycles(play: () => (() => void) | undefined) {
     window.clearInterval(timer)
     stop?.()
   }
+}
+
+const orbUrl='/images/brainoid-memory-orb.webp'
+let orbTexture:HTMLImageElement|undefined
+
+function MemoryOrbImage() {
+  const image=useRef<SVGImageElement>(null)
+  const overlay=useRef<HTMLCanvasElement>(null)
+  useEffect(()=>{
+    const still=image.current, canvas=overlay.current
+    if(!still || !canvas)return
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})
+    if(!ctx)return
+    if(!orbTexture){orbTexture=new Image(); orbTexture.src=orbUrl}
+    const texture=orbTexture
+    let painted=false
+    const restore=()=>{
+      if(!painted)return
+      still.style.removeProperty('visibility')
+      canvas.style.visibility='hidden'
+      painted=false
+    }
+    const draw=()=>{
+      const p=particlePointer.sample()
+      if(!p.strength || !texture.naturalWidth){ restore(); return }
+      const box=still.getBoundingClientRect()
+      const scale=box.width/200
+      if(!scale || Math.hypot(p.x-(box.left+box.width/2),p.y-(box.top+box.height/2))>scale*96+p.radius){restore();return}
+      const size=Math.min(1024,Math.max(1,Math.ceil(330*scale*Math.min(devicePixelRatio||1,2))))
+      if(canvas.width!==size || canvas.height!==size){canvas.width=size;canvas.height=size}
+      const unit=size/330, cssToPixels=unit/scale
+      ctx.clearRect(0,0,size,size)
+      ctx.drawImage(texture,65*unit,65*unit,200*unit,200*unit)
+      warpParticlePixels(ctx,(p.x-box.left)*cssToPixels+65*unit,(p.y-box.top)*cssToPixels+65*unit,
+        p.radius*cssToPixels,p.strength)
+      still.style.visibility='hidden'
+      canvas.style.visibility='visible'
+      painted=true
+    }
+    let unsubscribe:(()=>void)|undefined
+    const visible=new IntersectionObserver(([entry])=>{
+      if(entry.isIntersecting){
+        unsubscribe??=particlePointer.subscribe(draw)
+        draw()
+      }else{
+        unsubscribe?.(); unsubscribe=undefined
+        restore()
+      }
+    })
+    visible.observe(still)
+    texture.addEventListener('load',draw)
+    return ()=>{visible.disconnect(); unsubscribe?.(); texture.removeEventListener('load',draw); restore()}
+  },[])
+  return <g data-orb-pulse="">
+    <image ref={image} x="-100" y="-100" width="200" height="200" href={orbUrl}/>
+    <foreignObject x="-165" y="-165" width="330" height="330" pointerEvents="none">
+      <canvas ref={overlay} aria-hidden="true" style={{display:'block',visibility:'hidden',width:'100%',height:'100%'}}/>
+    </foreignObject>
+  </g>
 }
 
 export function MemoryStreamGraphic({ step, active, compact = false, overview = false, replay = 0 }: {
@@ -246,7 +314,8 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     const canvas = grainCanvas.current
     if (!svg || !canvas) return
     let painter: ReturnType<typeof createGrainConnections>
-    let nearViewport = overview
+    let nearViewport = false
+    let unsubscribe:(()=>void)|undefined
     const all = layout.routes.map(() => 1)
     const [width, height] = layout.size
 
@@ -282,17 +351,20 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
 
     redrawGrains.current = sync
     const resize = new ResizeObserver(sync)
-    const proximity = overview ? null : new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting || entry.boundingClientRect.width <= 0) return
-      nearViewport = true
-      proximity?.disconnect()
-      resize.observe(svg)
-      sync()
-    }, { rootMargin: `${window.innerHeight}px 0px` })
-    if (proximity) proximity.observe(svg)
-    else resize.observe(svg)
+    const proximity = new IntersectionObserver(([entry]) => {
+      nearViewport=entry.isIntersecting && entry.boundingClientRect.width>0
+      if(nearViewport){
+        unsubscribe??=particlePointer.subscribe(sync)
+        sync()
+      }else{
+        unsubscribe?.(); unsubscribe=undefined
+      }
+    })
+    proximity.observe(svg)
+    resize.observe(svg)
     return () => {
-      proximity?.disconnect()
+      unsubscribe?.()
+      proximity.disconnect()
       resize.disconnect()
       painter?.clear()
       canvas.removeAttribute('data-grain-painted')
@@ -322,7 +394,7 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     const takeoff = upperArc?.getPointAtLength(0)
     const arrival = upperArc?.getPointAtLength(upperArc.getTotalLength())
     const lights = cues.filter(cue => cue.edge !== 'memory-employee')
-    const orb = step === 0 ? svg.querySelector<SVGImageElement>('[data-memory-field] image') : null
+    const orb = step === 0 ? svg.querySelector<SVGGElement>('[data-orb-pulse]') : null
     let inView = false
     let glintsInView = false
     let cardInView = false
@@ -427,7 +499,7 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     <g className="stream-field" aria-hidden="true">
       <g data-node="hub" data-focus={hubFocused || undefined} data-memory-field="" transform={transform(layout.sphere)}
         opacity={hubFocused || overview ? 1 : .54}>
-        <image x="-100" y="-100" width="200" height="200" href="/images/brainoid-memory-orb.webp"/>
+        <MemoryOrbImage/>
       </g>
     </g>
     <g className="stream-nodes" aria-hidden="true">

@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { randomSource } from './particles/random'
+import { inkPainter, inkStroke, ParticleInk, type InkDot } from './ParticleInk'
 
 type Position = readonly [number, number, number]
 type GrainBed = { x: number; y: number; width: number; rise: number; height: number }
@@ -28,9 +29,9 @@ const leaves = [
   { x: 55, y: 20.2, face: '#292237', rim: '#765689', grain: '#9c70bd' },
 ] as const
 
-function texture(seed: number, bed: GrainBed, count: number) {
+function texture(seed: number, bed: GrainBed, count: number, color:string) {
   const random = randomSource(seed)
-  let fine = '', flecks = ''
+  const fine:InkDot[]=[], flecks:InkDot[]=[]
   for (let index = 0; index < count; index++) {
     const along = random()
     const row = random() ** 1.65
@@ -38,22 +39,14 @@ function texture(seed: number, bed: GrainBed, count: number) {
     const y = bed.y - along * bed.rise + row * bed.height
     // Favor the lit edge and retain irregular gaps across the darker face.
     if (random() < row * (.36 + .19 * Math.sin(along * 21 + seed))) continue
-    const dot = `M${x.toFixed(1)} ${y.toFixed(1)}h.01`
-    if (random() > .90) flecks += dot
-    else fine += dot
+    const group=random()>.90?flecks:fine
+    group.push([x,y])
   }
-  return { fine, flecks }
+  return [inkStroke(fine,.53,color,.64),inkStroke(flecks,.95,color,.83)]
 }
 
-const standingTextures = leaves.map((_, index) => texture(8183 + 263 * index, standingBed, 292))
-const liftedTexture = texture(102337, standingBed, 530)
-
-function GrainBed({ pattern, color }: { pattern: ReturnType<typeof texture>; color: string }) {
-  return <g fill="none" strokeLinecap="round" stroke={color}>
-    <path d={pattern.fine} strokeWidth=".53" opacity=".64"/>
-    <path d={pattern.flecks} strokeWidth=".95" opacity=".83"/>
-  </g>
-}
+const standingTextures = leaves.map((leaf, index) => texture(8183 + 263 * index, standingBed, 292, leaf.grain))
+const liftedTexture = texture(102337, standingBed, 530, '#bbf1e4')
 
 export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compact: boolean) {
   const source = svg.querySelector<SVGGElement>('[data-memory-leaf="selected"]')
@@ -88,6 +81,7 @@ export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compac
   const bevel = face.previousElementSibling!
   const rim = card.querySelector<SVGPathElement>('.memory-index-selected-rim')!
   const grains = card.querySelector<SVGGElement>('.memory-index-selected-grains')!
+  const flightInk=inkPainter(grains.firstElementChild as SVGGElement,liftedTexture)
   const clip = svg.querySelector<SVGClipPathElement>('clipPath[id$="-selected"]')!.cloneNode(true) as SVGClipPathElement
   clip.id += '-flight'
   card.prepend(clip)
@@ -149,6 +143,7 @@ export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compac
       stop()
       return
     }
+    flightInk.draw()
     frame = requestAnimationFrame(paint)
   }
 
@@ -166,10 +161,10 @@ export function MemoryIndex({ position: [x, y, scale], focused, overview, recall
   const darkClip = `${id}-standing`, selectedClip = `${id}-selected`, selectedShade = `${id}-turquoise`
   const [deliveryX, deliveryY] = memoryIndexPorts.delivery
 
-  const standingLeaf = ({ x, y, face, rim, grain }: typeof leaves[number], index: number) => <g key={index} transform={`translate(${x} ${y})`}>
+  const standingLeaf = ({ x, y, rim, grain }: typeof leaves[number], index: number) => <g key={index} transform={`translate(${x} ${y})`}>
     <path d={standingFace} transform="translate(1.1 1.35)" fill="#101218" stroke={rim} strokeWidth=".35" opacity=".6"/>
     <path d={standingFace} fill={`url(#${id}-${index})`} stroke={rim} strokeWidth=".48"/>
-    <g clipPath={`url(#${darkClip})`}><GrainBed pattern={standingTextures[index]} color={grain}/></g>
+    <g clipPath={`url(#${darkClip})`}><ParticleInk strokes={standingTextures[index]}/></g>
     <path d={standingRim} fill="none" stroke={grain} strokeWidth=".65" opacity=".72"/>
   </g>
 
@@ -193,7 +188,7 @@ export function MemoryIndex({ position: [x, y, scale], focused, overview, recall
         <path d={standingFace} transform="translate(1.1 1.35)" fill="#122525" stroke="#4a7974" strokeWidth=".6"/>
         <path className="memory-index-selected-face" d={standingFace} fill={`url(#${selectedShade})`} stroke="#7eb9b2" strokeWidth=".85"/>
         <g className="memory-index-selected-grains" clipPath={`url(#${selectedClip})`}>
-          <GrainBed pattern={liftedTexture} color="#bbf1e4"/>
+          <ParticleInk strokes={liftedTexture}/>
         </g>
         <path className="memory-index-selected-rim" d={standingRim} fill="none" stroke="#b1f0e3" strokeWidth="1.12" strokeLinecap="round"/>
         <circle data-memory-anchor="return" cx="-52.183" cy="-3.920" r=".1" fill="none" stroke="none"/>

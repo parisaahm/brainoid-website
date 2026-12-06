@@ -15,6 +15,8 @@ import { createMapHandoff } from './map-handoff'
 import { createGrainConnections } from './grain-connections'
 import { createMeetingBackdrop } from './meeting-camera'
 import { peelPosition, separationPhases } from './separation'
+import { particlePointer, repelOffset } from './pointer-field'
+import { warpParticlePixels } from './warp-particles'
 import { MEMORY_ORB_RADIUS, OPENING_SPHERE_RADIUS } from './memory-grains'
 
 export type DemoView = { chapter: DemoChapter; step: number; option: number; ready: boolean; manual: boolean }
@@ -137,6 +139,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   const uniform=(name:string)=>gl.getUniformLocation(program,'u'+name)
   const size=uniform('Size'),center=uniform('Center'),rotation=uniform('Rotation'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
   const blend=uniform('Blend'),time=uniform('Time')
+  const pointer=uniform('Pointer')
   const separating=uniform('Separating'),peelPhases=uniform('PeelPhases[0]')
   gl.uniform3fv(uniform('SourceTravel[0]'),cloud.separationTravel)
   const ridgeDiameter=uniform('RidgeDiameter')
@@ -163,6 +166,8 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
       if(previousTo!==to){attr('aTo',to,3);previousTo=to}
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       gl.uniform2f(size,v.width,v.height);gl.uniform2f(center,v.cx-v.width/2,v.height/2-v.cy)
+      const mouse=particlePointer.sample()
+      gl.uniform4f(pointer,mouse.x-v.width/2,v.height/2-mouse.y,mouse.radius,mouse.strength)
       gl.uniform4f(rotation,Math.cos(v.yaw),Math.sin(v.yaw),Math.cos(v.pitch),Math.sin(v.pitch))
       gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
       gl.uniform2f(graph,v.graphWeight,v.graphProgress)
@@ -194,7 +199,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
 }
 
 function fallback(canvas:HTMLCanvasElement,cloud:Cloud,orbImage:HTMLImageElement){
-  const ctx=canvas.getContext('2d')
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
   const rimColors=SOURCES.map(({color})=>`color-mix(in srgb,${color},white 11%)`)
   const ridgeTones=ridgeColors.map(rgb=>Array.from({length:32},(_,i)=>{
     const tone=.30+.99*i/31
@@ -207,13 +212,18 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud,orbImage:HTMLImageElement
     ctx.setTransform(px/v.width,0,0,py/v.height,0,0)
     ctx.clearRect(0,0,v.width,v.height)
     const opening=v.openingWeight
-    // Use the same photographed grain field as the Connected orb's static renderer.
+    const mouse=particlePointer.sample()
+    // The static renderer uses the same baked grains as the Connected orb.
     const bakedOrb=opening>0 && orbImage.complete && orbImage.naturalWidth>0
     if(bakedOrb){
       const halfSize=v.scale*OPENING_SPHERE_RADIUS*100/MEMORY_ORB_RADIUS
       ctx.globalAlpha=opening
       ctx.drawImage(orbImage,v.cx-halfSize,v.cy-halfSize,halfSize*2,halfSize*2)
       ctx.globalAlpha=1
+      if(mouse.strength>0 && Math.hypot(mouse.x-v.cx,mouse.y-v.cy)<halfSize+mouse.radius){
+        const dpr=px/v.width
+        warpParticlePixels(ctx,mouse.x*dpr,mouse.y*py/v.height,mouse.radius*dpr,mouse.strength)
+      }
       if(opening===1)return
     }
     const {from,to,mix}=renderedPose(f,v)
@@ -233,7 +243,12 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud,orbImage:HTMLImageElement
         : [lerp(a[k],b[k],mix),lerp(a[k+1],b[k+1],mix),lerp(a[k+2],b[k+2],mix)]
       const flow = mark<=.083 ? byColor.get(c) : undefined
       if(flow)p=blendPoint(p,arcPoint(flow.from,flow.to,ramp(flow.amount,seed*.32,.68+seed*.32),.18),ramp(flow.amount,0,.17))
-      const [x,y]=project(p,v)
+      let [x,y]=project(p,v)
+      if(mouse.strength>0){
+        const depthWeight=lerp(.28,1,ramp(p[2],-1.05,.95))*(mark===1?1-ridgeWeight:1)
+        const [dx,dy]=repelOffset(x-mouse.x,y-mouse.y,mouse.radius,mouse.strength*depthWeight,seed)
+        x+=dx;y+=dy
+      }
       const graphRole=cloud.graph[i*2]
       const onEdge=graphRole>0&&v.graphWeight>.4
       const visitedEdge=graphRole===1&&cloud.graph[i*2+1]<=v.graphProgress
@@ -889,6 +904,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   if(heroCenterSpace)size.observe(heroCenterSpace)
   if(evidenceSpace)size.observe(evidenceSpace)
   addEventListener('scroll',schedule,{passive:true});addEventListener('resize',measure);addEventListener('pointermove',onPointer,{passive:true})
+  const releasePointer=particlePointer.subscribe(schedule)
   prefers.addEventListener('change',schedule);document.addEventListener('visibilitychange',onVisibilityChange)
   canvas.addEventListener('webglcontextlost',loss);canvas.addEventListener('webglcontextrestored',restore)
   start();measure()
@@ -904,6 +920,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     active=false
     cancelAnimationFrame(raf);engine?.dispose();observer.disconnect();size.disconnect()
     mapHandoff?.dispose()
+    releasePointer()
     removeEventListener('scroll',schedule);removeEventListener('resize',measure);removeEventListener('pointermove',onPointer)
     prefers.removeEventListener('change',schedule);document.removeEventListener('visibilitychange',onVisibilityChange)
     canvas.removeEventListener('webglcontextlost',loss);canvas.removeEventListener('webglcontextrestored',restore)
