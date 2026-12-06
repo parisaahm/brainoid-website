@@ -35,6 +35,39 @@ export function mountScrollSteps(
   let wheelStopY = 0
   let near = false
   let manualReading: { y: number; beat: number } | null = null
+  let crossing: { direction: number; frame: number } | null = null
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+  function cancelCrossing() {
+    if (crossing) cancelAnimationFrame(crossing.frame)
+    crossing = null
+  }
+
+  function crossChapter(top: number) {
+    cancelCrossing()
+    const from = scrollY
+    const distance = top - from
+    if (reducedMotion.matches || Math.abs(distance) < 3) {
+      window.scrollTo({ top, behavior: 'instant' })
+      return
+    }
+    const motion = { direction: Math.sign(distance), frame: 0 }
+    crossing = motion
+    const start = performance.now()
+    const duration = Math.min(580, 220 + Math.abs(distance) * .42)
+    let lastY = from
+    function move(now: number) {
+      // A scrollbar drag, link or browser navigation takes control immediately.
+      if (Math.abs(scrollY - lastY) > 2) { cancelCrossing(); return }
+      const t = reducedMotion.matches ? 1 : Math.max(0, Math.min(1, (now - start) / duration))
+      const eased = t * t * (3 - 2 * t)
+      window.scrollTo({ top: from + distance * eased, behavior: 'instant' })
+      lastY = scrollY
+      if (t < 1) motion.frame = requestAnimationFrame(move)
+      else { crossing = null; wheelStopY = lastY }
+    }
+    motion.frame = requestAnimationFrame(move)
+  }
 
   function show(index: number) {
     if (selected === index) return
@@ -87,6 +120,7 @@ export function mountScrollSteps(
   }
   function navigate(index: number) {
     if (index < 0 || index > last) return
+    cancelCrossing()
     if (!pinned) {
       if (documentScroll) {
         // In natural flow a click changes the figure in place. Resume
@@ -123,9 +157,21 @@ export function mountScrollSteps(
   }
   function followStop(stop: number | 'exit', moveFocus = false) {
     if (stop === 'exit') {
-      if (moveFocus) options.nextSection?.focus({ preventScroll: true })
-      options.nextSection?.scrollIntoView({ block: 'start', behavior: 'instant' })
+      const next = options.nextSection
+      if (!next) return
+      if (moveFocus) next.focus({ preventScroll: true })
+      crossChapter(Math.round(scrollY + next.getBoundingClientRect().top - offset))
+    } else if (stop === last && (crossing || position() > last * stride + 2)) {
+      if (moveFocus) stage.focus({ preventScroll: true })
+      crossChapter(Math.round(scrollY - position() + last * stride))
     } else navigate(stop)
+  }
+  // Keep the tail of the gesture on its way to the same stop. An opposite
+  // gesture turns around from the current frame in the chapter transition.
+  function duringCrossing(direction: number, moveFocus = false) {
+    if (!crossing) return false
+    if (direction !== crossing.direction) followStop(direction > 0 ? 'exit' : last, moveFocus)
+    return true
   }
   function isInsideDialog(target: EventTarget | null) {
     return target instanceof Element && target.closest('dialog[open]') !== null
@@ -136,6 +182,7 @@ export function mountScrollSteps(
 
     const direction = Math.sign(event.deltaY)
     const now = performance.now()
+    if (duringCrossing(direction)) { lastWheel = now; event.preventDefault(); return }
     const distance = Math.abs(event.deltaY) * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1)
     const gap = now - lastWheel
     const previousDistance = lastWheelDistance
@@ -179,6 +226,7 @@ export function mountScrollSteps(
     const direction = pageKey ? (event.key === 'PageUp' || event.shiftKey ? -1 : 1) :
       event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
     if (!direction) return
+    if (duringCrossing(direction, true)) { event.preventDefault(); return }
     let stop: number | 'exit' | undefined
     if (pinned) stop = documentStop(direction, pageKey ? innerHeight * .875 : 40)
     else {
@@ -219,18 +267,31 @@ export function mountScrollSteps(
   let touchY = 0
   let touchX = 0
   let touchHandled = false
+  let touchCrossingDirection = 0
   function touchStart(event: TouchEvent) {
     touchY = event.touches[0].clientY
     touchX = event.touches[0].clientX
     touchHandled = false
+    touchCrossingDirection = crossing?.direction ?? 0
   }
   function touchMove(event: TouchEvent) {
     if (!event.cancelable || event.touches.length !== 1) return
     if (documentScroll && isInsideDialog(event.target)) return
+    if (event.currentTarget === options.nextSection && !touchCrossingDirection) return
     if (touchHandled) { event.preventDefault(); return }
     const dy = touchY - event.touches[0].clientY
     if (!dy || Math.abs(dy) < Math.abs(touchX - event.touches[0].clientX)) return
     const direction = Math.sign(dy)
+    if (documentScroll && (crossing || touchCrossingDirection)) {
+      event.preventDefault()
+      if (Math.abs(dy) >= 25) {
+        if (!duringCrossing(direction) && direction !== touchCrossingDirection) {
+          followStop(direction > 0 ? 'exit' : last)
+        }
+        touchHandled = true
+      }
+      return
+    }
     // The swipe started on the map. Claim its first vertical movement so
     // the browser cannot take over and coast past the entry step.
     const stop = documentScroll ? documentStop(direction, Infinity) :
@@ -262,6 +323,8 @@ export function mountScrollSteps(
     window.addEventListener('wheel', documentWheel, { passive: false })
     window.addEventListener('keydown', documentKey)
     stage.addEventListener(layoutScroll, update)
+    options.nextSection?.addEventListener('touchstart', touchStart, { passive: true })
+    options.nextSection?.addEventListener('touchmove', touchMove, { passive: false })
   }
   stage.addEventListener('touchstart', touchStart, { passive: true })
   stage.addEventListener('touchmove', touchMove, { passive: false })
@@ -271,12 +334,15 @@ export function mountScrollSteps(
   window.addEventListener('resize', measure)
   measure()
   function dispose() {
+    cancelCrossing()
     cancelAnimationFrame(frame)
     observer.disconnect()
     visible.disconnect()
     nearby.disconnect()
     stage.removeEventListener('touchstart', touchStart)
     stage.removeEventListener('touchmove', touchMove)
+    options.nextSection?.removeEventListener('touchstart', touchStart)
+    options.nextSection?.removeEventListener('touchmove', touchMove)
     stage.removeEventListener(layoutScroll, update)
     window.removeEventListener('keydown', documentKey)
     window.removeEventListener('scroll', schedule)

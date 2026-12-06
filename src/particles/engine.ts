@@ -1,7 +1,7 @@
 import { SCENE } from '../content'
 import { SOURCES, SOURCE_IDS, groupColor, TOOLS } from '../knowledge'
 import { restoreScrollAfterLayout } from '../scrollSteps'
-import { clamp, connectionReveal, ease, lerp, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
+import { clamp, connectionReveal, ease, lerp, openingSpherePitch, ramp, sceneFrame, scrollDemo, type DemoChapter, type Frame } from './choreography'
 import {
   ANSWER_SLOT, CHAT, CLUSTER_CENTERS, CONNECTED_ORB_CENTER, COUNT, CURATED, DEVICE_MODEL, EMPLOYEE,
   KNOWLEDGE_LINKS, MEMORY_ITEM, MODELS, SOURCE_STACK,
@@ -25,7 +25,7 @@ type ConnectedOrbFrame = { progress: number; linkEnds: readonly number[] }
 type View = {
   width:number; height:number; cx:number; cy:number; scale:number; yaw:number; pitch:number; dpr:number; compact:boolean
   graphWeight:number; graphProgress:number; productPlot?:ScreenBox
-  heroLights:Float32Array; openingWeight:number
+  heroLights:Float32Array; openingWeight:number; fieldSphere?:boolean
   orb?:ConnectedOrbFrame
 }
 type ScreenBox = { x:number; y:number; width:number; height:number }
@@ -33,6 +33,11 @@ type HeroLayout = { opening:ScreenBox; centered:ScreenBox }
 type Cloud = ReturnType<typeof makeCloud>
 const poseWeight = (f:Frame,chapter:number) => f.chapter===chapter ? 1-f.mix : f.next===chapter ? f.mix : 0
 const knowledgeWeight = (f:Frame) => poseWeight(f,SCENE.anatomy)+poseWeight(f,SCENE.connected)
+function renderedPose(f:Frame,v:View){
+  if(v.fieldSphere)return {from:f.chapter,to:'sphere',mix:f.mix} as const
+  if(v.openingWeight>0)return {from:'sphere',to:SCENE.living,mix:1-v.openingWeight} as const
+  return {from:f.chapter,to:f.next,mix:f.mix}
+}
 const anchorEmphasis = (f:Frame) => {
   const sources=1-poseWeight(f,SCENE.living)
   // The unlabelled core stays in scale with the particles around it.
@@ -46,12 +51,13 @@ const choiceDuration=780
 const fragmentScrollAllowance=1.5
 const particleBudgets=[COUNT,38000,27000,18000,12000]
 const qualitySampleFrames=45
+const openingSphereYaw = -.10
 const fieldworkCameraById: Record<string, {chapter:number;edge:number;yaw:number}> = {
   brainoid: {chapter:SCENE.library,edge:-.48,yaw:.16},
   memory: {chapter:SCENE.memory,edge:.48,yaw:.38},
   practice: {chapter:SCENE.practice,edge:.48,yaw:.82},
   ownership: {chapter:SCENE.ownership,edge:-.48,yaw:.60},
-  closing: {chapter:SCENE.closing,edge:0,yaw:1.04},
+  closing: {chapter:SCENE.closing,edge:0,yaw:openingSphereYaw},
 }
 // Stagger the five original cloud anchors from the warm edge across to the cyan shoulder.
 const heroIgnitions=[.04,.36,.20,.12,.28]
@@ -138,8 +144,9 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
     draw(f:Frame,v:View,flows:Stream[],n:number,clock:number,selectedCategory:number,heroIntake:number){
       const px=Math.round(v.width*v.dpr),py=Math.round(v.height*v.dpr)
       if(canvas.width!==px||canvas.height!==py){canvas.width=px;canvas.height=py;gl.viewport(0,0,px,py)}
-      const from=v.openingWeight>0?sphereBuffer:f.chapter
-      const to=v.openingWeight>0?SCENE.living:f.next
+      const pose=renderedPose(f,v)
+      const from=pose.from==='sphere'?sphereBuffer:pose.from
+      const to=pose.to==='sphere'?sphereBuffer:pose.to
       if(previousFrom!==from){attr('aFrom',from,3);previousFrom=from}
       if(previousTo!==to){attr('aTo',to,3);previousTo=to}
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
@@ -156,7 +163,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
       gl.uniform2f(category,clusterWeight,selectedCategory)
       // Keep the ridges legible when the adaptive budget draws fewer grains.
       gl.uniform1f(ridgeDiameter,1.30*Math.min(1.55,Math.sqrt(COUNT/n)))
-      gl.uniform1f(blend,v.openingWeight>0?1-v.openingWeight:f.mix);gl.uniform1f(time,clock)
+      gl.uniform1f(blend,pose.mix);gl.uniform1f(time,clock)
       targets.fill(0);sources.fill(0);formats.fill(0)
       for(const flow of flows){
         targets.set(flow.to,flow.category*4);targets[flow.category*4+3]=flow.amount
@@ -184,9 +191,9 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
     ctx.setTransform(px/v.width,0,0,py/v.height,0,0)
     ctx.clearRect(0,0,v.width,v.height)
     const opening=v.openingWeight
-    const a=opening>0?cloud.openingSphere:cloud.poses[f.chapter]
-    const b=cloud.poses[opening>0?SCENE.living:f.next]
-    const mix=opening>0?1-opening:f.mix
+    const {from,to,mix}=renderedPose(f,v)
+    const a=from==='sphere'?cloud.openingSphere:cloud.poses[from]
+    const b=to==='sphere'?cloud.openingSphere:cloud.poses[to]
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
     const tileWeight=poseWeight(f,SCENE.library)
     const ridgeWeight=knowledgeWeight(f)
@@ -675,7 +682,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const clock=(now-born)/1000
     const drift=lerp(Math.sin(clock*.22)*.046,Math.sin(clock*.66)*.085,hero)
     // A small orbit reads on a touch screen as well as under a mouse.
-    const heroOrbit=hero*lerp(-.10,.16,ramp(f.t,.035,.73))
+    const heroOrbit=hero*lerp(openingSphereYaw,.16,ramp(f.t,.035,.73))
     const shortAction=compact&&height<=730?lerp(Number(chapter>SCENE.library&&chapter<=SCENE.ownership),Number(f.next>SCENE.library&&f.next<=SCENE.ownership),f.mix):0
     const heightLimit=compact?.102:.181
     const scale=Math.min(width*f.lens,height*heightLimit)*(1-.08*shortAction)
@@ -752,7 +759,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     if(connected){
       v.orb=connectedOrbFrame(v,orbProgress)
     }
-    let material=f, opacity=1
+    let material=f, opacity=1, closingReveal=0
     const entry=field ? ease(field.entry) : 0
     if(field){
       const next=Math.min(field.index+1,fieldSections.length-1)
@@ -760,16 +767,20 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const nextCamera=fieldworkCamera(next,0)
       const blend=next===field.index?0:ease(field.exit)
       const destination=(key:keyof typeof currentCamera)=>lerp(currentCamera[key],nextCamera[key],blend)
+      closingReveal=fieldworkShots[field.index].chapter===SCENE.closing ? 1 :
+        fieldworkShots[next].chapter===SCENE.closing ? blend : 0
       world.style.setProperty('--fieldwork-mask-edge',destination('textEdge').toFixed(1)+'px')
-      world.style.setProperty('--fieldwork-mask-ink',String(1-.96*entry))
+      world.style.setProperty('--fieldwork-mask-ink',String(1-.96*entry*(1-closingReveal)))
       v.cx=lerp(v.cx,destination('x'),entry)
       v.cy=lerp(v.cy,destination('y'),entry)
       v.scale=lerp(v.scale,destination('scale'),entry)
       v.yaw=lerp(v.yaw,destination('yaw')+(staticMode?0:yaw),entry)
       v.pitch=lerp(v.pitch,destination('pitch')+(staticMode?0:pitch),entry)
       opacity=lerp(1,destination('opacity'),entry)*(next===field.index?1-ease(field.exit):1)
-      // Reassemble the same particles into the original cloud as the product comes into view.
-      material={...f,next:SCENE.living,mix:entry,alpha:1-ramp(entry,0,.65)}
+      // Reassemble the same particles into the opening sphere as the product comes into view.
+      v.fieldSphere=true
+      v.openingWeight=prefers.matches?1:entry
+      material={...f,next:SCENE.living,mix:v.openingWeight,alpha:1-ramp(entry,0,.65)}
       opacity*=meetingBackdrop?.visibility(scrollY,height) ?? 1
     }
     opacity*=handoff?.opacity ?? 1
@@ -782,8 +793,10 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     if(!plotLabels.hidden)drawOverlay(material,v,demo,cloud,modelBlend,moving,connected&&!staticMode?clock:undefined)
     const flows=entry>=1?[]:moving
     if(staticMode){drawStill(material,v,flows);return}
-    const budget=Math.max(tier,compact?1:0,entry>=1?2:0)
-    engine!.draw(material,v,flows,particleBudgets[budget],clock,selectedCategory,lerp(1,heroIntake,hero))
+    const budget=Math.max(tier,compact?1:0)
+    const fieldBudget=entry>=1?Math.max(budget,2):budget
+    const count=Math.round(lerp(particleBudgets[fieldBudget],particleBudgets[budget],closingReveal))
+    engine!.draw(material,v,flows,count,clock,selectedCategory,lerp(1,heroIntake,hero))
     // The product views respond to native scroll and pointer movement, then rest for reading.
     if(entry<1||Math.abs(yaw-targetX*.13)+Math.abs(pitch-targetY*.09)>.0006)schedule()
   }
@@ -793,16 +806,19 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const openCloud=shot.chapter===SCENE.closing
     const box=fieldLayouts[index] ?? {x:width*(compact?.5:.75),y:headerHeight+usable*.55,width:width*.48,height:usable*.58}
     const t=ease(progress)
+    const textEdge=compact?box.y-box.height/2:box.x-box.width/2
+    if(openCloud){
+      // The opening pose has a projected radius of roughly twice the camera scale.
+      const scale=Math.min(box.width*.225,box.height*.225,183)
+      return {x:box.x,y:box.y,textEdge,scale,yaw:shot.yaw+(prefers.matches?0:t*.055),pitch:openingSpherePitch,opacity:1}
+    }
     // Screens keep their own pixels; the cloud is visible just beyond their upper or lower edge.
     const vertical=shot.edge
-    const outerEdge=openCloud ? 0 : box.width*(shot.chapter===SCENE.ownership ? .38 : .20)
+    const outerEdge=box.width*(shot.chapter===SCENE.ownership ? .38 : .20)
     const x=box.x+outerEdge+(t-.5)*box.width*(compact ? .025 : .06)
     const y=box.y+vertical*box.height+(t-.5)*Math.min(20,usable*.028)
-    const scale=openCloud
-      ? Math.min(box.width*.19,box.height*.31,172)
-      : Math.min(box.width*.24,usable*(compact ? .12 : .16),150)
-    const opacity=openCloud ? .88 : (compact ? .38 : .46)
-    const textEdge=compact?box.y-box.height/2:box.x-box.width/2
+    const scale=Math.min(box.width*.24,usable*(compact ? .12 : .16),150)
+    const opacity=compact ? .38 : .46
     return {x,y,textEdge,scale:scale*(1+.045*t),yaw:shot.yaw+t*.12,pitch:.13-vertical*.13,opacity}
   }
   function onPointer(event:PointerEvent){

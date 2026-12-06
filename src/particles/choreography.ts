@@ -5,6 +5,7 @@ export const clamp = (t: number) => Math.min(1, Math.max(0, t))
 export const ease = (v: number) => { const t = clamp(v); return t * t * (3 - 2 * t) }
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 export const ramp = (t: number, start: number, end: number) => ease((t - start) / (end - start))
+export const openingSpherePitch = .30
 
 export function connectionReveal(t:number, route:number){
   return ramp(t-route*.033,.015,.36)
@@ -12,7 +13,7 @@ export function connectionReveal(t:number, route:number){
 
 // X, desktop Y, desktop lens, mobile Y, mobile lens, pitch.
 const shots = [
-  [.50,.617,.117,.515,.150,.30], [.725,.48,.097,.32,.137,-.045], [.727,.48,.101,.32,.137,-.045],
+  [.50,.617,.117,.515,.150,openingSpherePitch], [.725,.48,.097,.32,.137,-.045], [.727,.48,.101,.32,.137,-.045],
   [.73,.49,.106,.30,.141,-.12], [.26,.50,.100,.29,.142,.12],
   [.74,.50,.103,.30,.144,-.05], [.74,.50,.105,.30,.142,.04], [.73,.49,.103,.30,.145,-.08],
   [.74,.50,.104,.30,.143,.10], [.26,.50,.107,.30,.147,-.09], [.73,.50,.100,.30,.143,.08],
