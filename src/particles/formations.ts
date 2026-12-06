@@ -134,32 +134,47 @@ function heroParticle(local: Point, color: number, stratum: number): Point {
   return [x + .09 * Math.sin(z * 3.4 + y * 1.3), height < -.62 ? -.62 + (height + .62) * .63 : height, z]
 }
 
-// These overlapping colour bands turn through the volume, so the back and front
-// of the opening sphere reveal different parts of the same sources.
-const sphereBands = [1.22, -.10, 2.92, -1.68]
+// Volume sectors follow the source layout: notes and meetings above chat and code.
+const sourceSectors = [1, 0, 2, 3] as const
 function openingParticle(source: number, random: () => number): Point {
   for (;;) {
     const depth = 2 * random() - 1
     const rim = Math.sqrt(1 - depth * depth)
-    const azimuth = Math.PI * 2 * random()
     const radius = Math.cbrt(random())
+    const ring = rim * radius
+    // Warp the shared boundaries through the volume rather than tinting by screen position.
+    const bend = .16 * Math.sin(3 * ring - .7) + .12 * Math.sin(2.3 * depth + ring)
+    const azimuth = (sourceSectors[source] + random()) * Math.PI / 2 + bend
     const x = rim * Math.cos(azimuth) * radius
     const y = rim * Math.sin(azimuth) * radius
     const z = depth * radius
-    const bend = 1.22 * Math.sin(2.4 * z + .85 * x) + .46 * Math.sin(4.6 * y - 2.9 * z)
-    const band = .5 + .5 * Math.cos(azimuth - sphereBands[source] - bend)
-    const threshold = random()
-    const bandDensity = .06 + .94 * band ** 4
-    if (threshold > bandDensity) continue
     const fold = Math.sin(7 * x + 3 * y - 2 * z + 2.1 * Math.sin(3.5 * y + 4 * z))
     const grain = .5 + .5 * Math.cos(7 * z - 5 * y + 1.6 * Math.sin(5 * x))
-    const density = bandDensity * (.19 + .81 * (1 - fold * fold) * (.46 + .54 * grain))
-    if (threshold > density) continue
+    if (random() > .19 + .81 * (1 - fold * fold) * (.46 + .54 * grain)) continue
     // A thin fringe of strays softens the silhouette without flattening its poles.
     const edge = 1 + .026 * fold + .022 * Math.sin(4 * x + 3 * z)
     const fringe = random() ** 24 * .12
     const scale = 1.83 * (edge + fringe)
     return [x * scale, y * scale, z * scale]
+  }
+}
+
+// Trade a few nearby grains between adjoining lobes in the second scroll pose.
+// The cloud keeps the same silhouette and each grain keeps its source colour through the morph.
+function mingleCloudEdges(pose: Float32Array, anchors: readonly number[]) {
+  const random = randomSource(160724)
+  const neighbours = [[0,1], [1,4], [4,3], [3,0]] as const
+  for (let first = 0; first + 4 < pose.length / 3; first += CLUSTER_CENTERS.length) {
+    if (random() > .55) continue
+    const [left,right] = neighbours[Math.floor(random() * neighbours.length)]
+    const a = (first + left) * 3, b = (first + right) * 3
+    if (first + left === anchors[left] || first + right === anchors[right]) continue
+    if (Math.hypot(pose[a] - pose[b], pose[a+1] - pose[b+1]) > 1.6) continue
+    for (let axis = 0; axis < 3; axis++) {
+      const coordinate = pose[a+axis]
+      pose[a+axis] = pose[b+axis]
+      pose[b+axis] = coordinate
+    }
   }
 }
 
@@ -213,6 +228,7 @@ export function makeCloud() {
     traits.set([color, anchor ? 1 : mark, phase, sourceIndex], i * 4)
   }
 
+  mingleCloudEdges(poses[SCENE.living],anchorIds)
   for (const group of SOURCE_IDS) {
     const { cells, weight, pin }=readAnatomy(group)
     const indices=anatomyGroups[group]
