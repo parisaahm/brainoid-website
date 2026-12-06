@@ -1,14 +1,12 @@
 import { clamp, ease, lerp, ramp } from './choreography'
-import { randomSource } from './formations'
+import { orbLighting, orbBeads } from './orb-material'
+import { memoryGrains, MEMORY_GRAIN_COUNT as sampleCount, MEMORY_GRAIN_STRIDE as stride, MEMORY_ORB_RADIUS } from './memory-grains'
 
-export const MEMORY_ORB_RADIUS = 95
+export { MEMORY_ORB_RADIUS } from './memory-grains'
 
 const knot = { x: -184, y: -164, width: 368, height: 278 }
 const sphere = { x: -100, y: -100, width: 200, height: 200 }
 const palette = ['#ee823d', '#c82e76', '#b25cc9', '#4fbbc6']
-const fullTurn = 2 * Math.PI
-const stride = 15
-const sampleCount = 64 * 138
 
 type Renderer = {
   draw(progress: number, time: number, density: number): HTMLCanvasElement | undefined
@@ -16,61 +14,6 @@ type Renderer = {
 }
 
 const range = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
-const fraction = (value: number) => value - Math.floor(value)
-
-function knotPoint(u: number, v: number) {
-  const fold = Math.sin(3 * u + v * .49) * .115 + Math.cos(2 * u - v * .87) * .073
-  const band = (.32 + fold) * Math.cos(v)
-  const x = (.68 + band) * Math.cos(u)
-  const y = (.68 + band) * Math.sin(u)
-  const z = (.42 + fold) * Math.sin(v) + .135 * Math.sin(2 * u + .3)
-  const horizontal = .94 * x - .34 * y
-  const along = .34 * x + .94 * y
-  return [horizontal * 153 + z * 40, -along * 77 - z * 130 - horizontal * 36, along * .55 - z * .44] as const
-}
-
-let grainMap: Float32Array | undefined
-
-function memoryGrains() {
-  if (grainMap) return grainMap
-  const random = randomSource(20261129)
-  const grains = new Float32Array(sampleCount * stride)
-  let index = 0
-  for (let section = 0; section < 64; section++) {
-    const latitudeOffset = fraction((section + .5) * .61803398875)
-    for (let sample = 0; sample < 138; sample++) {
-      const u = (section + .5 + (random() - .5) * .98) * fullTurn / 64
-      const v = (sample + .5 + (random() - .5) * .98) * fullTurn / 138
-      const [x, y, depth] = knotPoint(u, v)
-      const sourcePosition = (u / fullTurn + Math.round(3 * Math.sin(v + .3)) / 60 + 1) % 1
-      const source = Math.floor(sourcePosition * palette.length)
-      const mark = random(), variation = random(), glint = random() > .995
-      const targetDepth = depth * 2.08
-      const front = ramp(targetDepth, -1.45, 1.52)
-      const highlight = glint ? ramp(front, .38, .8) : 0
-      const tone = range(.85 - y / 111 * .28 - x / 115 * .05 + targetDepth * .03 + (variation - .5) * .35, .37, 1.19)
-      const tint = range(.15 + variation * .31 - y / 111 * .08, 0, .48)
-      const fine = 1.23 + 1.88 * mark ** 4
-      const bead = 7 * mark ** 74
-      const perspective = 6.5 / (6.5 - targetDepth)
-      const diameter = range((fine * lerp(.67, 1, .88) + bead * .88) * lerp(.84, 1.09, front) * perspective + highlight * 1.4, .7, 5.2)
-      const alpha = lerp(.54 + front * .34 + variation * .10, 1, highlight * .45)
-
-      const latitude = 2 * fraction(v / fullTurn + latitudeOffset) - 1
-      const azimuth = fullTurn * (.75 - sourcePosition) + .18 * Math.sin(latitude * 3.2 + u * .54)
-        + .15 * Math.sin(sourcePosition * fullTurn * 2 + .55)
-      const shell = variation < .16 ? .73 + mark * .21 : 1 - .12 * mark ** 3
-      const ring = Math.sqrt(1 - latitude * latitude) * shell
-      const delay = .026 + .114 * fraction(u / fullTurn + .36) + (1 - (latitude + 1) / 2) * .035 + mark * .014
-      // Orb xyz, knot xyz, source traits, unfold and sizing traits, final alpha.
-      grains.set([ring * Math.cos(azimuth), ring * Math.sin(azimuth), latitude * shell,
-        x, y, targetDepth / 1.85, source, mark, Number(glint), variation, delay, diameter, tone, tint, alpha], index)
-      index += stride
-    }
-  }
-  grainMap = grains
-  return grains
-}
 
 const vertex = `#version 300 es
 precision highp float;
@@ -87,6 +30,7 @@ flat out int vProfile;
 const vec3 pigment[4] = vec3[4](vec3(238,130,61)/255.0,vec3(200,46,118)/255.0,vec3(178,92,201)/255.0,vec3(79,187,198)/255.0);
 const vec3 mineral[4] = vec3[4](vec3(1,.71,.36),vec3(1,.53,.49),vec3(.59,.61,.93),vec3(.32,.78,.92));
 
+${orbLighting}
 void main() {
   float unfolding = smoothstep(0.0,1.0,uProgress);
   float swing = sin(3.14159265 * unfolding);
@@ -105,17 +49,12 @@ void main() {
   vec2 ndc = (position - vec2(${knot.x}.0,${knot.y}.0)) / vec2(${knot.width}.0,${knot.height}.0) * 2.0 - 1.0;
   gl_Position = vec4(ndc.x,-ndc.y,-.6 * clamp(mix(depth,aKnot.z,step),-1.0,1.0),1.0);
 
-  float front = smoothstep(-.91,.98,depth);
-  float direction = clamp(-turnX * .48 - turnY * .65 + depth * .66,-.65,1.0);
-  float tone = .64 + .30 * front + .20 * direction + (aTraits.w - .5) * .21;
-  float tint = clamp(.24 + aTraits.w * .15 - turnY * .075,.16,.48);
-  float size = mix(aShape.y * (.72 + front * .23),aShape.y,step);
-  float toneIndex = clamp(floor((mix(tone,aShape.z,step) - .31) / .085 + .5),0.0,11.0);
-  float tintIndex = clamp(floor((mix(tint,aShape.w,step) - .16) / .106 + .5),0.0,3.0);
+  vec4 surface = orbSurface(vec3(turnX,-turnY,depth),aTraits.y,aTraits.w,aShape.y);
+  float size = mix(surface.z,aShape.y,step);
   int source = int(aTraits.x);
-  vColor = mix(pigment[source],mineral[source],.16 + tintIndex * .106) * (.31 + toneIndex * .085);
-  vAlpha = mix(.30 + front * .57 + aTraits.y * .06,aAlpha,step);
-  vProfile = aTraits.z > 0.0 && front > .55 ? 3 : size > 2.85 ? 2 : size > 1.64 ? 1 : 0;
+  vColor = orbPigment(pigment[source],mineral[source],mix(surface.x,aShape.z,step),mix(surface.y,aShape.w,step));
+  vAlpha = mix(surface.w,aAlpha,step);
+  vProfile = orbProfile(aTraits.z,depth,size);
   gl_PointSize = size * uDensity;
 }
 `
@@ -127,9 +66,7 @@ in vec3 vColor;
 in float vAlpha;
 flat in int vProfile;
 out vec4 color;
-const float shape[4] = float[4](.14,.51,.93,.83);
-const float rimStart[4] = float[4](.1,.23,.39,.32);
-const float highlights[4] = float[4](.075,.14,.24,.43);
+${orbBeads}
 
 void main() {
   vec2 pt = gl_PointCoord * 2.0 - 1.0;

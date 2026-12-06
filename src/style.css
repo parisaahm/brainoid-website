@@ -49,7 +49,7 @@ em{font-style:normal}
   animation:decode 520ms steps(var(--letters,12),end) both;
 }
 @keyframes decode{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
-.plot-note.is-category > span{display:block;background:transparent}
+.plot-note.is-category > span{display:block;background:transparent;animation:none}
 
 .chapter{position:relative;min-height:var(--chapter-length,166svh)}
 .chapter-living{--chapter-length:210svh}

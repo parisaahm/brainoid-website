@@ -14,6 +14,8 @@ import { createFieldworkScroll } from './fieldwork-scroll'
 import { createMapHandoff } from './map-handoff'
 import { createGrainConnections } from './grain-connections'
 import { createMeetingBackdrop } from './meeting-camera'
+import { peelPosition, separationPhases } from './separation'
+import { MEMORY_ORB_RADIUS, OPENING_SPHERE_RADIUS } from './memory-grains'
 
 export type DemoView = { chapter: DemoChapter; step: number; option: number; ready: boolean; manual: boolean }
 export type StoryView = {
@@ -26,6 +28,7 @@ type View = {
   width:number; height:number; cx:number; cy:number; scale:number; yaw:number; pitch:number; dpr:number; compact:boolean
   graphWeight:number; graphProgress:number; productPlot?:ScreenBox
   heroLights:Float32Array; openingWeight:number; fieldSphere?:boolean
+  separationPhases?:Float32Array
   orb?:ConnectedOrbFrame
 }
 type ScreenBox = { x:number; y:number; width:number; height:number }
@@ -51,7 +54,7 @@ const choiceDuration=780
 const fragmentScrollAllowance=1.5
 const particleBudgets=[COUNT,38000,27000,18000,12000]
 const qualitySampleFrames=45
-const openingSphereYaw = -.10
+const openingSphereYaw = 0
 const fieldworkCameraById: Record<string, {chapter:number;edge:number;yaw:number}> = {
   brainoid: {chapter:SCENE.library,edge:-.48,yaw:.16},
   memory: {chapter:SCENE.memory,edge:.48,yaw:.38},
@@ -110,7 +113,7 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   gl.useProgram(program)
   const vao=gl.createVertexArray()
   gl.bindVertexArray(vao)
-  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.librarySources,cloud.anatomyFinish,cloud.openingSphere].map(array=>{
+  const buffers=[...cloud.poses,cloud.traits,cloud.graph,cloud.anatomyFinish,cloud.openingMaterial,cloud.openingSphere].map(array=>{
     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
     gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);return buffer
   })
@@ -121,16 +124,25 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
   }
   attr('aTraits',cloud.poses.length,4)
   attr('aGraph',cloud.poses.length+1,2)
-  attr('aLibrarySource',cloud.poses.length+2,1)
-  attr('aRidgeFinish',cloud.poses.length+3,1)
+  attr('aRidgeFinish',cloud.poses.length+2,1)
+  attr('aOpeningGrain',cloud.poses.length+3,4)
+  // The central orb draws its translucent grains back to front. Start the morph in the same order.
+  const orbOrder=new Uint16Array(COUNT)
+  orbOrder.set(cloud.openingIndices)
+  let follower=cloud.openingIndices.length
+  for(let i=0;i<COUNT;i++)if(cloud.openingMaterial[i*4]<0)orbOrder[follower++]=i
+  const orbIndices=gl.createBuffer()
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,orbIndices)
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,orbOrder,gl.STATIC_DRAW)
   const uniform=(name:string)=>gl.getUniformLocation(program,'u'+name)
   const size=uniform('Size'),center=uniform('Center'),rotation=uniform('Rotation'),scale=uniform('Scale'),dpr=uniform('Dpr'),category=uniform('Category')
   const blend=uniform('Blend'),time=uniform('Time')
+  const separating=uniform('Separating'),peelPhases=uniform('PeelPhases[0]')
+  gl.uniform3fv(uniform('SourceTravel[0]'),cloud.separationTravel)
   const ridgeDiameter=uniform('RidgeDiameter')
   const flowTargets=uniform('Streams[0]'),flowSources=uniform('Origins[0]'),flowLines=uniform('Lines[0]')
   const targets=new Float32Array(20),sources=new Float32Array(20),formats=new Float32Array(5)
   const graph=uniform('Graph')
-  const library=uniform('LibraryWeight')
   const heroLights=uniform('HeroLights[0]'),intake=uniform('HeroIntake'),opening=uniform('OpeningWeight')
   const sphereBuffer=buffers.length-1
   const anchors=uniform('AnchorEmphasis')
@@ -154,7 +166,8 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
       gl.uniform4f(rotation,Math.cos(v.yaw),Math.sin(v.yaw),Math.cos(v.pitch),Math.sin(v.pitch))
       gl.uniform1f(scale,v.scale);gl.uniform1f(dpr,v.dpr)
       gl.uniform2f(graph,v.graphWeight,v.graphProgress)
-      gl.uniform1f(library,poseWeight(f,SCENE.library))
+      gl.uniform1i(separating,Number(Boolean(v.separationPhases)))
+      if(v.separationPhases)gl.uniform3fv(peelPhases,v.separationPhases)
       gl.uniform1fv(heroLights,v.heroLights)
       gl.uniform1f(intake,heroIntake)
       gl.uniform1f(opening,v.openingWeight)
@@ -171,13 +184,16 @@ function webgl(canvas:HTMLCanvasElement, cloud:Cloud) {
         formats[flow.category]=Number(Boolean(flow.lines))
       }
       gl.uniform4fv(flowTargets,targets);gl.uniform4fv(flowSources,sources);gl.uniform1fv(flowLines,formats)
-      gl.drawArrays(gl.POINTS,0,n)
+      if(v.openingWeight>0){
+        const count=v.openingWeight===1?cloud.openingIndices.length:Math.max(n,cloud.openingCount)
+        gl.drawElements(gl.POINTS,count,gl.UNSIGNED_SHORT,0)
+      }else gl.drawArrays(gl.POINTS,0,n)
     },
-    dispose(){buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteVertexArray(vao);gl.deleteProgram(program)},
+    dispose(){buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteBuffer(orbIndices);gl.deleteVertexArray(vao);gl.deleteProgram(program)},
   }
 }
 
-function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
+function fallback(canvas:HTMLCanvasElement,cloud:Cloud,orbImage:HTMLImageElement){
   const ctx=canvas.getContext('2d')
   const rimColors=SOURCES.map(({color})=>`color-mix(in srgb,${color},white 11%)`)
   const ridgeTones=ridgeColors.map(rgb=>Array.from({length:32},(_,i)=>{
@@ -191,11 +207,19 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
     ctx.setTransform(px/v.width,0,0,py/v.height,0,0)
     ctx.clearRect(0,0,v.width,v.height)
     const opening=v.openingWeight
+    // Use the same photographed grain field as the Connected orb's static renderer.
+    const bakedOrb=opening>0 && orbImage.complete && orbImage.naturalWidth>0
+    if(bakedOrb){
+      const halfSize=v.scale*OPENING_SPHERE_RADIUS*100/MEMORY_ORB_RADIUS
+      ctx.globalAlpha=opening
+      ctx.drawImage(orbImage,v.cx-halfSize,v.cy-halfSize,halfSize*2,halfSize*2)
+      ctx.globalAlpha=1
+      if(opening===1)return
+    }
     const {from,to,mix}=renderedPose(f,v)
     const a=from==='sphere'?cloud.openingSphere:cloud.poses[from]
     const b=to==='sphere'?cloud.openingSphere:cloud.poses[to]
     const byColor = new Map(flows.map(flow=>[flow.category,flow]))
-    const tileWeight=poseWeight(f,SCENE.library)
     const ridgeWeight=knowledgeWeight(f)
     const tones=ridgeWeight>0 && ridgeWeight<1 ? ridgeTones.map((row,source)=>row.map((color,index)=>
       `color-mix(in srgb,${index/31*ridgeWeight>.72?rimColors[source]:SOURCES[source].color},${color} ${Math.round(ridgeWeight*100)}%)`
@@ -204,16 +228,16 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
     const drawParticle=(i:number,coverage=1)=>{
       const k=i*3,j=i*4,c=cloud.traits[j],mark=cloud.traits[j+1],seed=cloud.traits[j+2]
       const finish=cloud.anatomyFinish[i]
-      let p:Point=[lerp(a[k],b[k],mix),lerp(a[k+1],b[k+1],mix),lerp(a[k+2],b[k+2],mix)]
-      const knowledgeSource=Math.floor((seed*23%1)*SOURCES.length)
+      let p:Point=v.separationPhases
+        ? peelPosition([a[k],a[k+1],a[k+2]],[b[k],b[k+1],b[k+2]],cloud.traits[j+3],seed,v.separationPhases,cloud.separationTravel)
+        : [lerp(a[k],b[k],mix),lerp(a[k+1],b[k+1],mix),lerp(a[k+2],b[k+2],mix)]
       const flow = mark<=.083 ? byColor.get(c) : undefined
       if(flow)p=blendPoint(p,arcPoint(flow.from,flow.to,ramp(flow.amount,seed*.32,.68+seed*.32),.18),ramp(flow.amount,0,.17))
       const [x,y]=project(p,v)
       const graphRole=cloud.graph[i*2]
       const onEdge=graphRole>0&&v.graphWeight>.4
       const visitedEdge=graphRole===1&&cloud.graph[i*2+1]<=v.graphProgress
-      const sharedSource = c===2 && ridgeWeight>0 && ridgeWeight>=seed
-      const source = sharedSource ? knowledgeSource : tileWeight>0 && tileWeight>=seed ? cloud.librarySources[i] : cloud.traits[j+3]
+      const source = cloud.traits[j+3]
       const color = SOURCES[source].color
       ctx.fillStyle=onEdge?(visitedEdge?SOURCES[0].color:'#265a60'):ridgeWeight>0?tones[source][Math.round(clamp(finish)*31)]:color
       ctx.globalAlpha=(.39+.40*clamp(.5+p[2]*.33))*(1-(flow?.fade??0))*lerp(1,.40+.60*finish,ridgeWeight)
@@ -227,7 +251,7 @@ function fallback(canvas:HTMLCanvasElement,cloud:Cloud){
         ctx.globalAlpha=lerp(ctx.globalAlpha,1,light)
       }
       const radius=(onEdge?(visitedEdge?.72:.53):grain)+light*3.6
-      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*(1+.22*ridgeWeight))*coverage
+      ctx.globalAlpha=Math.min(1,ctx.globalAlpha*(1+.22*ridgeWeight))*coverage*(bakedOrb?1-opening:1)
       ctx.beginPath()
       ctx.arc(x,y,radius*(1+.33*ridgeWeight),0,Math.PI*2)
       ctx.fill()
@@ -270,11 +294,18 @@ function overlay(world:HTMLElement){
   const noteKey=Array(labels.length).fill('')
   return (f:Frame,v:View,demo:DemoView|null,cloud:Cloud,modelBlend:Float32Array,flows:Stream[],flowTime:number|undefined)=>{
     const notes:Note[]=[],traces:Trace[]=[]
-    const anchored=(c:number)=>blendPoint(cloud.anchors[f.chapter][c],cloud.anchors[f.next][c],f.mix)
     const mobile=v.compact
     const anatomy=f.chapter===SCENE.anatomy
     const connecting=f.chapter===SCENE.connected
-    const compactLeaderWeight=anatomy?1:connecting?1-f.mix:0
+    const arriving=f.chapter===SCENE.living&&f.next===SCENE.anatomy&&f.crossing>.70
+    const sourceLabels=anatomy||connecting||arriving
+    const anchored=(group:number)=>{
+      const from=cloud.anchors[f.chapter][group],to=cloud.anchors[f.next][group]
+      if(!arriving||!v.separationPhases)return blendPoint(from,to,f.mix)
+      const trait=cloud.anchorIds[group]*4
+      return peelPosition(from,to,cloud.traits[trait+3],cloud.traits[trait+2],v.separationPhases,cloud.separationTravel)
+    }
+    const compactLeaderWeight=anatomy||arriving?1:connecting?1-f.mix:0
     const note=(text:string,at:Point,dx=0,dy=0,accent?:string,swatch?:string)=>notes.push({text,at,dx,dy,accent,swatch})
     const shape=(at:Point,model:number,signal:number,alpha=1,w=.39,h=.23)=>{
       const [x,y,z]=at,cut=[.04,.12,.18,.08][model]
@@ -294,7 +325,7 @@ function overlay(world:HTMLElement){
       if(amount<.009)return
       traces.push({points:Array.from({length:13},(_,i)=>arcPoint(from,to,i/12*amount,lift)),color,opacity:.38+.49*amount,weight:1.25})
     }
-    if(anatomy||connecting){
+    if(sourceLabels){
       const sourceAnchors=SOURCES.map(({group})=>anchored(group))
       const lowerPins=sourceAnchors.slice(2).map(anchor=>project(anchor,v)[1])
       const lowerBaseline=Math.max(...lowerPins)
@@ -392,7 +423,8 @@ function overlay(world:HTMLElement){
       link(flow.from,flow.to,flow.amount*(1-(flow.fade??0)*.96),groupColor(flow.category))
     }
     svg.setAttribute('viewBox',`0 0 ${v.width} ${v.height}`)
-    ;(layer as HTMLElement).style.opacity=f.chapter===SCENE.anatomy?'1':f.alpha.toFixed(3)
+    const overlayOpacity=arriving?ramp(f.crossing,.70,1):anatomy?1:f.alpha
+    ;(layer as HTMLElement).style.opacity=overlayOpacity.toFixed(3)
     if(connecting&&v.orb&&streams){
       streamCanvas.hidden=false
       const { progress,linkEnds }=v.orb
@@ -405,7 +437,7 @@ function overlay(world:HTMLElement){
       streams?.clear()
       streamCanvas.hidden=true
     }
-    const contactDisplay=anatomy||connecting?'':'none'
+    const contactDisplay=sourceLabels?'':'none'
     if(contactLayer.style.display!==contactDisplay)contactLayer.style.display=contactDisplay
     labels.forEach((label,i)=>{
       const n=notes[i];label.hidden=!n
@@ -414,7 +446,7 @@ function overlay(world:HTMLElement){
       const [x,y]=project(n.at,v)
       const halfLabel=labelHalfWidth(n.text,mobile)
       const callout=!!n.swatch
-      if(callout&&(anatomy||connecting)){
+      if(callout&&sourceLabels){
         const contact=contacts[i]
         contact.setAttribute('cx',x.toFixed(1))
         contact.setAttribute('cy',y.toFixed(1))
@@ -464,7 +496,9 @@ function overlay(world:HTMLElement){
 
 export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElement,track:HTMLElement,onView:(v:StoryView)=>void){
   const cloud=makeCloud(),world=canvas.parentElement!
-  const drawStill=fallback(stillCanvas,cloud),drawOverlay=overlay(world)
+  const orbImage=new Image()
+  orbImage.src='/images/brainoid-memory-orb.webp'
+  const drawStill=fallback(stillCanvas,cloud,orbImage),drawOverlay=overlay(world)
   const mapHandoff=createMapHandoff(track)
   const mapSection=track.querySelector<HTMLElement>('#how-it-works')
   const sections=[...track.querySelectorAll<HTMLElement>('[data-chapter]')]
@@ -490,6 +524,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   const modelBlend=new Float32Array(4)
   const heroPanel=panels[SCENE.living]
   const heroLights=new Float32Array(heroIgnitions.length)
+  const peelPhases=new Float32Array(12)
   let heroIntake=0
   let engine:ReturnType<typeof webgl>=null
   let width=1,height=1,raf=0,last=0,born=0,active=true,lost=false
@@ -663,7 +698,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     // Native scrolling drives Fieldwork frames; idle time is not a slow GPU frame.
     const sourceWeight=knowledgeWeight(f)
     const ambientMotion=1-sourceWeight
-    if(!staticMode&&last&&ambientMotion>0&&(!field||field.entry<1))adjustParticleBudget(dt)
+    // Keep the same visible grains throughout the cloud's separation.
+    if(!staticMode&&last&&sourceWeight===0&&(!field||field.entry<1))adjustParticleBudget(dt)
     last=now
     const easeIn=staticMode?1:1-Math.exp(-dt/85)
     yaw=lerp(yaw,targetX*.13,easeIn);pitch=lerp(pitch,targetY*.09,easeIn)
@@ -699,6 +735,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       pitch:f.pitch+pitch*pointerGain,
       dpr:Math.min(devicePixelRatio||1,compact?1.5:2,Math.max(1,Math.sqrt(4_000_000/(width*height)))),
       graphWeight,graphProgress,heroLights,
+      separationPhases:chapter===SCENE.living&&f.crossing>0&&f.crossing<1?separationPhases(f.crossing,peelPhases):undefined,
       openingWeight:chapter===SCENE.living?(staticMode?Number(!heroAwake):1-ramp(f.t,.14,.65)):0,
     }
     if(heroLayout&&hero>0){
@@ -706,9 +743,10 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const travel=staticMode?Number(heroAwake):ramp(f.t,.16,.71)
       const openingScale=Math.min(opening.width*.235,opening.height*(compact?.235:.30),183)
       const centeredScale=Math.min(centered.width*.18,centered.height*.33,182)
-      v.cx=lerp(v.cx,lerp(opening.x,centered.x,travel),hero)
-      v.cy=lerp(v.cy,lerp(opening.y,centered.y,travel),hero)
-      v.scale=lerp(v.scale,lerp(openingScale,centeredScale,travel),hero)
+      // The knowledge layout below blends this measured camera into the plot exactly once.
+      v.cx=lerp(opening.x,centered.x,travel)
+      v.cy=lerp(opening.y,centered.y,travel)
+      v.scale=lerp(openingScale,centeredScale,travel)
     }
     const knowledgeFrom=knowledgeLayouts[chapter],knowledgeTo=knowledgeLayouts[f.next]
     const knowledgePlot=knowledgeFrom??knowledgeTo
@@ -718,7 +756,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       const x=lerp(knowledgePlot.x,to.x,f.mix),y=lerp(knowledgePlot.y,to.y,f.mix)
       const width=lerp(knowledgePlot.width,to.width,f.mix),height=lerp(knowledgePlot.height,to.height,f.mix)
       // Reserve the same room for the four source callouts across both chapters.
-      const inset=compact?0:knowledgeWeight(f)
+      const inset=compact?0:1
       v.cx=lerp(v.cx,x-(compact?0:width*(.018+.021*inset)),weight)
       v.cy=lerp(v.cy,y,weight)
       const lens=Math.min(width*(compact?.18:.192),height*lerp(.30,.275,poseWeight(f,SCENE.library)),175)
@@ -795,6 +833,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     if(world.style.opacity!==alpha)world.style.opacity=alpha
     plotLabels.hidden=entry>=.65
     if(opacity===0)return
+    v.pitch-=openingSpherePitch*v.openingWeight
     if(!plotLabels.hidden)drawOverlay(material,v,demo,cloud,modelBlend,moving,connected&&!staticMode?clock:undefined)
     const flows=entry>=1?[]:moving
     if(staticMode){drawStill(material,v,flows);return}
@@ -854,6 +893,7 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
   canvas.addEventListener('webglcontextlost',loss);canvas.addEventListener('webglcontextrestored',restore)
   start();measure()
   void mapHandoff?.ready.then(schedule,()=>{})
+  void orbImage.decode().then(schedule,()=>{})
   return { choose(chapter:DemoChapter,option:number){
     const step=demo?.chapter===chapter?demo.step:0
     const previous=demo?.chapter===chapter?demo.option:0

@@ -2,6 +2,8 @@ import { SOURCE_IDS } from '../knowledge'
 import { SCENE } from '../content'
 import { ANATOMY_GRID_STEP, anatomyFields } from './anatomy-field'
 import { randomSource } from './random'
+import { indexMemoryOrbSources, memoryGrains, OPENING_SPHERE_RADIUS } from './memory-grains'
+import { sourceTravel } from './separation'
 export { randomSource } from './random'
 
 export const COUNT = 52_000
@@ -134,30 +136,6 @@ function heroParticle(local: Point, color: number, stratum: number): Point {
   return [x + .09 * Math.sin(z * 3.4 + y * 1.3), height < -.62 ? -.62 + (height + .62) * .63 : height, z]
 }
 
-// Volume sectors follow the source layout: notes and meetings above chat and code.
-const sourceSectors = [1, 0, 2, 3] as const
-function openingParticle(source: number, random: () => number): Point {
-  for (;;) {
-    const depth = 2 * random() - 1
-    const rim = Math.sqrt(1 - depth * depth)
-    const radius = Math.cbrt(random())
-    const ring = rim * radius
-    // Warp the shared boundaries through the volume rather than tinting by screen position.
-    const bend = .16 * Math.sin(3 * ring - .7) + .12 * Math.sin(2.3 * depth + ring)
-    const azimuth = (sourceSectors[source] + random()) * Math.PI / 2 + bend
-    const x = rim * Math.cos(azimuth) * radius
-    const y = rim * Math.sin(azimuth) * radius
-    const z = depth * radius
-    const fold = Math.sin(7 * x + 3 * y - 2 * z + 2.1 * Math.sin(3.5 * y + 4 * z))
-    const grain = .5 + .5 * Math.cos(7 * z - 5 * y + 1.6 * Math.sin(5 * x))
-    if (random() > .19 + .81 * (1 - fold * fold) * (.46 + .54 * grain)) continue
-    // A thin fringe of strays softens the silhouette without flattening its poles.
-    const edge = 1 + .026 * fold + .022 * Math.sin(4 * x + 3 * z)
-    const fringe = random() ** 24 * .12
-    const scale = 1.83 * (edge + fringe)
-    return [x * scale, y * scale, z * scale]
-  }
-}
 
 // Trade a few nearby grains between adjoining lobes in the second scroll pose.
 // The cloud keeps the same silhouette and each grain keeps its source colour through the morph.
@@ -180,12 +158,15 @@ function mingleCloudEdges(pose: Float32Array, anchors: readonly number[]) {
 
 export function makeCloud() {
   const rng = randomSource(20261129)
-  const sphereRandom = randomSource(716031)
   const count = COUNT
   const openingSphere = new Float32Array(count * 3)
+  const openingMaterial = new Float32Array(count * 4)
+  const sphereGrains = memoryGrains(), sphereOffsets = indexMemoryOrbSources()
+  const sourceCounts = [0,0,0,0]
+  const primaryIds: number[] = []
+  let openingCount = 0
   const poses = Array.from({length: SCENE.connected + 1}, () => new Float32Array(count * 3))
   const traits = new Float32Array(count * 4)
-  const librarySources = new Float32Array(count)
   const anatomyFinish = new Float32Array(count)
   const anatomyOrder = new Float32Array(count)
   const anatomyDepth = new Float32Array(count)
@@ -213,26 +194,35 @@ export function makeCloud() {
         }
       }
     }
-    const originGroup = SOURCE_IDS[Math.floor((Math.fround(phase)*23%1)*SOURCE_IDS.length)]
-    const separatedGroup = color===2 ? originGroup : color
-    const [tangentX,tangentY]=ridgeTangents[separatedGroup]
-    anatomyGroups[separatedGroup].push(i)
-    anatomyOrder[i]=local[1]*tangentX-local[0]*tangentY
+    anatomyGroups[SOURCE_IDS[sourceIndex]].push(i)
     anatomyDepth[i]=local[2]
-    // Keep each shared particle's source colour as it moves into the workspace.
-    librarySources[i] = color===2 ? SOURCE_IDS.indexOf(originGroup) : sourceIndex
     const offset = i * 3
-    openingSphere.set(openingParticle(sourceIndex,sphereRandom),offset)
+    // The first copy of every original memory-orb grain draws the opening sphere.
+    // Further grains share its point of departure and emerge as the cloud opens.
+    const sourceOffsets = sphereOffsets[sourceIndex]
+    const ordinal = sourceCounts[sourceIndex]++
+    const primary = ordinal < sourceOffsets.length
+    const g = sourceOffsets[ordinal % sourceOffsets.length]
+    openingSphere.set([sphereGrains[g]*OPENING_SPHERE_RADIUS, -sphereGrains[g+1]*OPENING_SPHERE_RADIUS, sphereGrains[g+2]*OPENING_SPHERE_RADIUS],offset)
+    openingMaterial.set([sphereGrains[g+11]*(primary ? 1 : -1), sphereGrains[g+7], sphereGrains[g+9], sphereGrains[g+8]],i*4)
+    if (primary) {
+      primaryIds.push(i)
+      openingCount = i+1
+    }
     poses[SCENE.living].set(original, offset)
     if (anchor) anchors[SCENE.living][color] = original
     traits.set([color, anchor ? 1 : mark, phase, sourceIndex], i * 4)
   }
 
-  mingleCloudEdges(poses[SCENE.living],anchorIds)
+  const living = poses[SCENE.living]
+  mingleCloudEdges(living,anchorIds)
   for (const group of SOURCE_IDS) {
     const { cells, weight, pin }=readAnatomy(group)
     const indices=anatomyGroups[group]
-    // Keep the sampled color and density in the same neighborhoods across both scenes.
+    // Match the order along this ridge to the actual, partly mixed cloud.
+    // Adjacent grains can then travel together rather than cutting across each other.
+    const [tangentX,tangentY]=ridgeTangents[group]
+    for (const id of indices) anatomyOrder[id]=living[id*3+1]*tangentX-living[id*3]*tangentY
     indices.sort((a,b)=>anatomyOrder[a]-anatomyOrder[b])
     let cellIndex=0, accumulated=cells[0].weight
     indices.forEach((id,rank)=>{
@@ -252,5 +242,8 @@ export function makeCloud() {
   }
   poses[SCENE.connected].set(poses[SCENE.anatomy])
   anchors[SCENE.connected]=anchors[SCENE.anatomy].slice()
-  return { poses, openingSphere, traits, graph, anchors, anchorIds, librarySources, anatomyFinish }
+  const separationTravel=sourceTravel(poses[SCENE.living],poses[SCENE.anatomy],traits)
+  // Match the map renderer’s translucent back-to-front draw at rest.
+  const openingIndices = Uint16Array.from(primaryIds.sort((a,b)=>openingSphere[a*3+2]-openingSphere[b*3+2]))
+  return { poses, openingSphere, openingMaterial, openingCount, openingIndices, traits, graph, anchors, anchorIds, anatomyFinish, separationTravel }
 }

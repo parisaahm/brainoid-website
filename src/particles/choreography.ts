@@ -36,7 +36,7 @@ const demoLengths = {
 export type DemoChapter = keyof typeof demoLengths
 
 export type Frame = {
-  chapter: number; next: number; t: number; mix: number; timeline: number
+  chapter: number; next: number; t: number; mix: number; crossing:number; timeline: number
   x: number; y: number; lens: number; pitch: number; alpha: number
 }
 
@@ -45,7 +45,7 @@ export function sceneFrame(chapter: number, t: number, crossing: number, compact
   const mix = ease(crossing)
   const a = shots[chapter], b = shots[next]
   return {
-    chapter, next, t, mix, timeline:chapter + t*.65 + crossing*.35,
+    chapter, next, t, mix, crossing, timeline:chapter + t*.65 + crossing*.35,
     x: compact ? .5 : lerp(a[0], b[0], mix),
     y: lerp(a[compact ? 3 : 1], b[compact ? 3 : 1], mix),
     lens: lerp(a[compact ? 4 : 2], b[compact ? 4 : 2], mix),

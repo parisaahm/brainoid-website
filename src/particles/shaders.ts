@@ -1,13 +1,18 @@
+import { OPENING_SPHERE_RADIUS, MEMORY_ORB_RADIUS } from './memory-grains'
+import { orbLighting, orbBeads } from './orb-material'
+
 export const vertexShader = `#version 300 es
 precision highp float;
 in vec3 aFrom;
 in vec3 aTo;
 in vec4 aTraits;
+in vec4 aOpeningGrain;
 in vec2 aGraph;
-in float aLibrarySource;
 in float aRidgeFinish;
 uniform vec2 uSize, uCenter;
 uniform float uBlend;
+uniform bool uSeparating;
+uniform vec3 uPeelPhases[4], uSourceTravel[4];
 // Ridge material weight and selected source group.
 uniform vec2 uCategory;
 uniform vec4 uRotation;
@@ -20,25 +25,32 @@ uniform float uHeroIntake;
 uniform float uOpeningWeight;
 uniform vec3 uColors[4];
 uniform vec3 uRidgeColors[4];
-uniform float uLibraryWeight;
 uniform vec2 uAnchorEmphasis;
 uniform vec3 uClusterCenters[5];
 out vec3 vColor;
 out float vAlpha;
 out float vSize;
 out float vDepthRadius;
+flat out int vOrbProfile;
+
+${orbLighting}
 
 void main() {
   int type = int(aTraits.x);
-  int source = int(uLibraryWeight>0.0 && uLibraryWeight>=aTraits.z ? aLibrarySource : aTraits.w);
+  int source = int(aTraits.w);
   float ridge = uCategory.x;
   vec3 p = mix(aFrom,aTo,uBlend);
   float seed = aTraits.z;
-  int knowledgeSource = int(fract(seed*23.0)*4.0);
-  if(type==2 && uCategory.x>0.0 && uCategory.x>=seed) source = knowledgeSource;
+  if(uSeparating){
+    vec3 weights = uPeelPhases[source];
+    vec2 outward = vec2(source%2==0 ? -1.0 : 1.0, source<2 ? 1.0 : -1.0);
+    float edge = clamp(.38*dot(outward,aFrom.xy)-.35+(seed-.5)*.28,-.5,.6);
+    p = mix(aFrom,aTo,weights.x) + uSourceTravel[source]*(weights.y+weights.z*edge)
+      + weights.z*vec3(outward*vec2(.32,.46),.45);
+  }
   float anchor = step(1.0,aTraits.y);
   float phase = uTime * (0.22 + seed*0.16) + seed*74.0;
-  p += vec3(sin(phase),cos(phase*1.13),sin(phase*0.7)) * mix(.015,.004,uGraph.x) * (1.0-ridge) * (1.0-anchor);
+  p += vec3(sin(phase),cos(phase*1.13),sin(phase*0.7)) * mix(.015,.004,uGraph.x) * (1.0-ridge) * (1.0-anchor) * (1.0-uOpeningWeight);
 
   vec4 route = uStreams[type];
   float join = 0.0;
@@ -63,7 +75,7 @@ void main() {
   float cx = uRotation.z, sx = uRotation.w;
   p = vec3(cy*p.x+sy*p.z,p.y,-sy*p.x+cy*p.z);
   p = vec3(p.x,cx*p.y-sx*p.z,sx*p.y+cx*p.z);
-  float perspective = 6.5/(6.5-p.z);
+  float perspective = mix(6.5/(6.5-p.z),1.0,uOpeningWeight);
   vec2 xy = p.xy*uScale*perspective + uCenter;
   float intakePresence = 0.0;
   if(uHeroIntake<1.0 && aTraits.y<.92 && fract(seed*37.0+aTraits.y*19.0)<.0065){
@@ -76,16 +88,13 @@ void main() {
     vec2 start = vec2(side*(uSize.x*.506+5.0+seed*9.0),uCenter.y+uScale*(band*.74+(seed-.5)*.72));
     vec2 bend = mix(start,xy,.48)+vec2(0.0,band*uScale*.32);
     float travel = progress*(1.0+progress*(1.0-progress));
-    xy = mix(mix(start,bend,travel),mix(bend,xy,travel),travel);
+    xy = mix(mix(mix(start,bend,travel),mix(bend,xy,travel),travel),xy,uOpeningWeight);
     intakePresence = 1.0-smoothstep(.18,.75,progress);
   }
   gl_Position = vec4(xy*2.0/uSize,-p.z*.11,1.0);
 
   float front = smoothstep(-1.45,1.52,p.z);
   float exposure = clamp(.85 + p.y*.28 - p.x*.05 + p.z*.03 + (seed-.5)*.35,.37,1.19);
-  // A broad light over the loose sphere gives the whole volume depth between the individual beads.
-  float sphereLight = clamp(.76 + dot(p,vec3(-.11,.19,.21)) + (seed-.5)*.29,.29,1.22);
-  exposure = mix(exposure,sphereLight,uOpeningWeight);
   float clusterLight = clamp(.92 + dot(local,vec3(-.23,.66,.22)) + (seed-.5)*.42,.36,1.35);
   float selected = 1.0-step(.5,abs(float(type)-uCategory.y));
   float emphasis = mix(1.0,mix(.86,1.14,selected),step(0.0,uCategory.y)*uCategory.x);
@@ -110,8 +119,6 @@ void main() {
   diameter += join*1.10;
   diameter = mix(diameter,max(diameter,2.7),intakePresence);
   vAlpha = (.54+front*.34+seed*.10) * (1.0-streamFade);
-  vAlpha *= mix(1.0,.69+.29*front,uOpeningWeight);
-  diameter *= mix(1.0,.79+.12*front,uOpeningWeight);
   diameter *= mix(1.0,.48+.45*aRidgeFinish,ridge);
   vAlpha *= mix(1.0,.44+.56*aRidgeFinish,ridge);
   diameter *= mix(1.0,uRidgeDiameter,ridge);
@@ -132,9 +139,18 @@ void main() {
     diameter = mix(diameter,(.93 + head*.83) * perspective,uGraph.x*edge);
     vAlpha = mix(vAlpha,.43+onCycle*reached*.28+head*.16,uGraph.x*edge);
   }
+  vOrbProfile = 0;
+  if(uOpeningWeight>0.0){
+    vec3 orb = p / ${OPENING_SPHERE_RADIUS};
+    vec4 surface = orbSurface(orb,aOpeningGrain.y,aOpeningGrain.z,abs(aOpeningGrain.x));
+    vColor = mix(vColor,orbPigment(uColors[source],mineralTint[source],surface.x,surface.y),uOpeningWeight);
+    diameter = mix(diameter,surface.z*uScale*${OPENING_SPHERE_RADIUS / MEMORY_ORB_RADIUS},uOpeningWeight);
+    vAlpha = mix(vAlpha,aOpeningGrain.x>0.0 ? surface.w : 0.0,uOpeningWeight);
+    vOrbProfile = orbProfile(aOpeningGrain.w,orb.z,surface.z);
+  }
   gl_PointSize = diameter*uDpr;
   vSize = gl_PointSize;
-  vDepthRadius = diameter / (2.0*uScale*perspective) * .055;
+  vDepthRadius = diameter / (2.0*uScale*perspective) * .055 * (1.0-uOpeningWeight);
 }`
 
 export const fragmentShader = `#version 300 es
@@ -143,7 +159,10 @@ in vec3 vColor;
 in float vAlpha;
 in float vSize;
 in float vDepthRadius;
+flat in int vOrbProfile;
+uniform float uOpeningWeight;
 out vec4 color;
+${orbBeads}
 void main() {
   vec2 pt = gl_PointCoord*2.0-1.0;
   float radius = dot(pt,pt);
@@ -156,9 +175,10 @@ void main() {
   vec3 halfVector = normalize(key+vec3(0,0,1));
   float diffuse = max(0.0,dot(normal,key));
   float highlight = pow(max(0.0,dot(normal,halfVector)),18.0);
-  float surface = smoothstep(1.65,5.5,vSize);
-  float rim = 1.0-smoothstep(max(.18,1.0-2.3/vSize),1.0,radius);
-  vec3 lit = vColor*mix(.93,.25+.91*diffuse,surface) + vec3(1.0,.95,.86)*highlight*(.07+.27*surface);
+  float grain = smoothstep(1.65,5.5,vSize);
+  float surface = mix(grain,shape[vOrbProfile],uOpeningWeight);
+  float rim = 1.0-smoothstep(mix(max(.18,1.0-2.3/vSize),rimStart[vOrbProfile],uOpeningWeight),1.0,radius);
+  vec3 lit = vColor*mix(.93,.25+.91*diffuse,surface) + vec3(1.0,.95,.86)*highlight*mix(.07+.27*grain,highlights[vOrbProfile],uOpeningWeight);
   gl_FragDepth = gl_FragCoord.z - face*vDepthRadius;
   color = vec4(lit,rim*vAlpha);
 }`
