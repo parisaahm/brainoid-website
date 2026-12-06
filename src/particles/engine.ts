@@ -661,8 +661,9 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
       else if(f.t>=.55&&!staticMode)heroIntake=clamp(heroIntake+dt/heroIntakeDuration)
     }
     // Native scrolling drives Fieldwork frames; idle time is not a slow GPU frame.
-    const cameraMotion=1-knowledgeWeight(f)
-    if(!staticMode&&last&&cameraMotion>0&&(!field||field.entry<1))adjustParticleBudget(dt)
+    const sourceWeight=knowledgeWeight(f)
+    const ambientMotion=1-sourceWeight
+    if(!staticMode&&last&&ambientMotion>0&&(!field||field.entry<1))adjustParticleBudget(dt)
     last=now
     const easeIn=staticMode?1:1-Math.exp(-dt/85)
     yaw=lerp(yaw,targetX*.13,easeIn);pitch=lerp(pitch,targetY*.09,easeIn)
@@ -681,6 +682,9 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     }
     const clock=(now-born)/1000
     const drift=lerp(Math.sin(clock*.22)*.046,Math.sin(clock*.66)*.085,hero)
+    // The shallow source ridges need a little more pointer rotation to reveal their depth.
+    // Keeping idle drift out of these scenes also keeps their labels still while reading.
+    const pointerGain=prefers.matches ? 0 : lerp(staticMode ? 0 : 1,1.35,sourceWeight)
     // A small orbit reads on a touch screen as well as under a mouse.
     const heroOrbit=hero*lerp(openingSphereYaw,.16,ramp(f.t,.035,.73))
     const shortAction=compact&&height<=730?lerp(Number(chapter>SCENE.library&&chapter<=SCENE.ownership),Number(f.next>SCENE.library&&f.next<=SCENE.ownership),f.mix):0
@@ -691,7 +695,8 @@ export function mountScene(canvas:HTMLCanvasElement,stillCanvas:HTMLCanvasElemen
     const v:View={
       width,height,compact,cx:f.x*width,cy:(f.y-.043*shortAction)*height,
       scale,
-      yaw:staticMode?0:(yaw+drift+heroOrbit)*cameraMotion,pitch:f.pitch+(staticMode?0:pitch*cameraMotion),
+      yaw:yaw*pointerGain+(staticMode?0:(drift+heroOrbit)*ambientMotion),
+      pitch:f.pitch+pitch*pointerGain,
       dpr:Math.min(devicePixelRatio||1,compact?1.5:2,Math.max(1,Math.sqrt(4_000_000/(width*height)))),
       graphWeight,graphProgress,heroLights,
       openingWeight:chapter===SCENE.living?(staticMode?Number(!heroAwake):1-ramp(f.t,.14,.65)):0,
