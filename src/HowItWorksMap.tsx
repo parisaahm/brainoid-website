@@ -12,10 +12,12 @@ export const HOW_IT_WORKS_STEPS = [
   { tab: 'Examples', name: 'Apply what you taught', caption: 'An employee can help with email, IT monitoring, customer service or scientific work. Continuous monitoring needs an always-on deployment and the relevant connections.' },
 ] as const
 
-function Diagram({ step, active, overview = false, responsive = false }: { step: number; active: boolean; overview?: boolean; responsive?: boolean }) {
+function Diagram({ step, active, overview = false, responsive = false, replay }: {
+  step: number; active: boolean; overview?: boolean; responsive?: boolean; replay?: number
+}) {
   return <div className="how-it-diagram">
-    <MemoryStreamGraphic step={step} active={active} overview={overview} />
-    {responsive && <MemoryStreamGraphic compact step={step} active={active} overview={overview} />}
+    <MemoryStreamGraphic step={step} active={active} overview={overview} replay={replay} />
+    {responsive && <MemoryStreamGraphic compact step={step} active={active} overview={overview} replay={replay} />}
   </div>
 }
 
@@ -39,6 +41,7 @@ export function HowItWorksMap({ step, active, natural = false, onSelect }: {
   const dialog = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
+  const [replay, setReplay] = useState(0)
   const interactive = typeof document !== 'undefined'
   return <div className="how-it-map" data-map-step={step + 1} data-flowing={active || undefined}>
     <div className="how-it-inner">
@@ -47,12 +50,15 @@ export function HowItWorksMap({ step, active, natural = false, onSelect }: {
         <p className="how-it-privacy">Private by default.<br />Under your control.</p>
       </header>
       <figure className="how-it-figure" aria-labelledby="how-it-works-title">
-        <Diagram step={step} active={active && !expanded} overview={!interactive} responsive/>
+        <Diagram step={step} active={active && !expanded} overview={!interactive} responsive replay={replay}/>
         <figcaption className="how-it-footer how-it-narrative">
           {interactive && <div role="group" aria-label="Explore the diagram" className="how-it-steps" onKeyDown={event => navigateSteps(event, onSelect)}>
             {HOW_IT_WORKS_STEPS.map(({ tab, name }, index) =>
               <button key={name} type="button" data-step={index} aria-pressed={index === step} aria-controls="how-it-caption"
-                aria-label={`0${index + 1} ${tab}: ${name}`} title={name} onClick={() => onSelect(index)}>
+                aria-label={`0${index + 1} ${tab}: ${name}`} title={name} onClick={() => {
+                  if (index === 2 && index === step) setReplay(value => value + 1)
+                  onSelect(index)
+                }}>
                 <span>0{index + 1}</span>{tab}
               </button>)}
           </div>}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Arrow, ButtonLink } from './components'
 import { chapters, links, SCENE } from './content'
 import { FieldworkStory } from './FieldworkStory'
+import { StoryPosition } from './StoryPosition'
 import type { StoryView, mountScene } from './particles/engine'
 
 function Chapter({ index, children }: { index: number; children: ReactNode }) {
@@ -51,6 +52,7 @@ export function Home({ interactive }: { interactive: boolean }) {
 
   return <main id="main">
     <div className="experience" ref={track}>
+      {interactive && <StoryPosition track={track} scene={view.chapter} heroAwake={view.heroAwake}/>}
       {interactive && <div className="world" aria-hidden="true" data-scene={view.chapter}>
         <canvas ref={canvas}/><canvas ref={staticCanvas} hidden/><PlotOverlay/>
       </div>}

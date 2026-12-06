@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { EMPLOYEES } from './knowledge'
-import { MemoryIndex, memoryIndexPorts } from './MemoryIndex'
+import { animateMemoryCard, MemoryIndex, memoryIndexPorts } from './MemoryIndex'
 import { createGrainConnections } from './particles/grain-connections'
 
 type ApplicationEdge = `application-${1 | 2 | 3 | 4}`
@@ -8,7 +8,7 @@ type Edge = 'hub-memory' | 'hub-employee' | 'memory-employee' | ApplicationEdge
 type Point = readonly [number, number]
 type NodePosition = readonly [number, number, number]
 type Route = { name: Edge; path: string; returnPath?: string; color: string; pigments?: readonly string[] }
-type Cue = { edge: Edge; delay: number; reverse?: boolean }
+type Cue = { edge: Edge; delay: number; reverse?: boolean; duration?: number; lane?: number }
 
 const ink = '#edeeee'
 const muted = '#b6b8c2'
@@ -22,10 +22,14 @@ const applications = EMPLOYEES.map(({ label }, index) => ({
 }))
 const compactApplicationLabels = [['Email', 'Assistant'], ['24/7 IT', 'Monitoring'], ['Customer', 'Service'], ['Co-Scientist']] as const
 
+const employeeExchange: readonly Cue[] = [
+  { edge: 'hub-employee', delay: 0, duration: 1600, lane: -3.5 },
+  { edge: 'hub-employee', delay: 0, duration: 1600, lane: 3.5, reverse: true },
+]
 const stepCues: readonly Cue[][] = [
   [],
   [{ edge: 'hub-memory', delay: 0 }, { edge: 'hub-memory', delay: 1100, reverse: true }],
-  [{ edge: 'hub-employee', delay: 0 }, { edge: 'memory-employee', delay: 420 }],
+  [...employeeExchange, { edge: 'memory-employee', delay: 420 }],
   applicationEdges.map((edge, index) => ({ edge, delay: index * 160 })),
 ]
 
@@ -49,35 +53,35 @@ function applicationFan([startX, midY]: Point, portGap: number, outputs: readonl
 
 const wideMemory: NodePosition = [515, 102, 1.08]
 const wideOutputs: readonly Point[] = [[1004, 74], [1004, 132], [1004, 190], [1004, 248]]
-const wideIntake = 'M275 103 C340 87 393 87 438 98'
+const wideIntake = 'M275 103 C317 75 389 71 448 71'
 const wideRoutes: Route[] = [
   {
-    name: 'hub-memory', path: `${wideIntake} Q451 101 ${indexPort(wideMemory, memoryIndexPorts.request)}`,
-    returnPath: `${wideIntake} C463 104 474 69 ${indexPort(wideMemory, memoryIndexPorts.recall)}`, color: memoryInk,
+    name: 'hub-memory', path: `${wideIntake} Q459 71 ${indexPort(wideMemory, memoryIndexPorts.request)}`,
+    returnPath: `${wideIntake} C473 71 486 75 ${indexPort(wideMemory, memoryIndexPorts.recall)}`, color: memoryInk,
     pigments: ['#ee823d', '#4fbbc6', '#c82e76', '#b25cc9'],
   },
   {
     name: 'hub-employee', path: 'M266 233 C414 322 565 314 742 166', color: '#baa1cd',
     pigments: ['#987cba', '#729ea9'],
   },
-  { name: 'memory-employee', path: `M${indexPort(wideMemory, memoryIndexPorts.delivery)} C627 83 684 98 747 153`, color: employeeInk },
+  { name: 'memory-employee', path: `M${indexPort(wideMemory, memoryIndexPorts.delivery)} C593 89 624 94 655 112 S700 143 742 157`, color: employeeInk },
   ...applicationFan([789, 161], 1.6, wideOutputs),
 ]
 
 const compactMemory: NodePosition = [150, 70, .53]
 const compactOutputs: readonly Point[] = [[246, 65], [246, 102], [246, 139], [246, 176]]
-const compactIntake = 'M87 77 C99 72 107 69 116 70'
+const compactIntake = 'M87 77 C98 62 109 56 121 55'
 const compactRoutes: Route[] = [
   {
-    name: 'hub-memory', path: `${compactIntake} Q120 70 ${indexPort(compactMemory, memoryIndexPorts.request)}`,
-    returnPath: `${compactIntake} C127 71 134 56 ${indexPort(compactMemory, memoryIndexPorts.recall)}`, color: memoryInk,
+    name: 'hub-memory', path: `${compactIntake} Q125 55 ${indexPort(compactMemory, memoryIndexPorts.request)}`,
+    returnPath: `${compactIntake} C131 55 137 56 ${indexPort(compactMemory, memoryIndexPorts.recall)}`, color: memoryInk,
     pigments: ['#ee823d', '#4fbbc6', '#c82e76', '#b25cc9'],
   },
   {
     name: 'hub-employee', path: 'M85 125 C117 149 146 149 182 123', color: '#baa1cd',
     pigments: ['#987cba', '#729ea9'],
   },
-  { name: 'memory-employee', path: `M${indexPort(compactMemory, memoryIndexPorts.delivery)} C191 61 206 84 192 111`, color: employeeInk },
+  { name: 'memory-employee', path: `M${indexPort(compactMemory, memoryIndexPorts.delivery)} C183 68 182 80 185 91 S189 106 192 111`, color: employeeInk },
   ...applicationFan([213, 120.5], 1, compactOutputs),
 ]
 
@@ -144,7 +148,7 @@ function RouteBundle({ route, focused, overview, compact }: { route: Route; focu
 
 function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cue[], id: string, compact: boolean) {
   const ns = 'http://www.w3.org/2000/svg'
-  const lights = cues.flatMap(({ edge, delay, reverse }) => {
+  const lights = cues.flatMap(({ edge, delay, reverse, duration = 1030, lane = 0 }) => {
     const returnGuide = reverse ? svg.querySelector<SVGPathElement>(`path[data-return-for="${edge}"]`) : null
     const path = returnGuide ?? svg.querySelector<SVGPathElement>(`path[data-edge="${edge}"]`)
     const length = path?.getTotalLength() ?? 0
@@ -163,14 +167,14 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
       return grain
     })
     layer.append(packet)
-    return [{ path, length, delay, reverse, packet, particles }]
+    return [{ path, length, delay, reverse, duration, lane, packet, particles }]
   })
   const start = performance.now()
   let frame = 0
   function paint(now: number) {
     let moving = false
-    for (const { path, length, delay, reverse, packet, particles } of lights) {
-      const fraction = (now - start - delay) / 1030
+    for (const { path, length, delay, reverse, duration, lane, packet, particles } of lights) {
+      const fraction = (now - start - delay) / duration
       if (fraction < 1) moving = true
       const visible = fraction >= 0 && fraction < 1
       const alpha = visible ? Math.min(1, fraction * 12, (1 - fraction) * 12) : 0
@@ -187,7 +191,9 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
         const point = path.getPointAtLength(distance)
         const next = path.getPointAtLength(Math.min(length, distance + 1))
         const dx = next.x - point.x, dy = next.y - point.y
-        const offset = Math.sin(index * 2.7) * (compact ? 1.15 : 1.7) / (Math.hypot(dx, dy) || 1)
+        const scatter = Math.sin(index * 2.7) * (compact ? 1.15 : 1.7)
+        const separation = lane * (compact ? .68 : 1) * Math.sin(Math.PI * distance / length)
+        const offset = (scatter + separation) / (Math.hypot(dx, dy) || 1)
         grain.setAttribute('cx', String(point.x - dy * offset))
         grain.setAttribute('cy', String(point.y + dx * offset))
         grain.setAttribute('opacity', String(1 - index * .12))
@@ -203,20 +209,23 @@ function animateGlints(svg: SVGSVGElement, layer: SVGGElement, cues: readonly Cu
   }
 }
 
-export function MemoryStreamGraphic({ step, active, compact = false, overview = false }: {
-  step: number; active: boolean; compact?: boolean; overview?: boolean;
+export function MemoryStreamGraphic({ step, active, compact = false, overview = false, replay = 0 }: {
+  step: number; active: boolean; compact?: boolean; overview?: boolean; replay?: number;
 }) {
   const layout = compact ? layouts.compact : layouts.wide
   const id = 'memory-stream-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const graphic = useRef<SVGSVGElement>(null)
   const grainCanvas = useRef<HTMLCanvasElement>(null)
   const glints = useRef<SVGGElement>(null)
+  const transfer = useRef<SVGGElement>(null)
   const cues = stepCues[step] ?? stepCues[0]
+  const motionCues = overview ? employeeExchange : cues
   const redrawGrains = useRef<() => void>(() => {})
   const grainOpacity = useRef<readonly number[]>([])
   const hubFocused = !overview && step === 0
   const memoryFocused = !overview && step === 1
   const employeeFocused = !overview && step === 2
+  const transfersMemory = overview || employeeFocused
   const applicationsFocused = !overview && step === 3
   const labelOpacity = (focused: boolean) => focused || overview ? 1 : .78
 
@@ -288,18 +297,46 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
   useEffect(() => {
     const svg = graphic.current
     const layer = glints.current
-    if (overview || !active || !svg || !layer || !cues.length) return
+    const transferLayer = transfer.current
+    if (!active || !svg || !layer || !transferLayer || !motionCues.length) return
     const preference = matchMedia('(prefers-reduced-motion: reduce)')
+    const pan = overview ? svg.closest('.how-it-pan') : null
+    const lowerArc = pan ? svg.querySelector<SVGPathElement>('path[data-edge="hub-employee"]') : null
+    const midpoint = lowerArc?.getPointAtLength(lowerArc.getTotalLength() / 2)
+    const upperArc = pan ? svg.querySelector<SVGPathElement>('path[data-edge="memory-employee"]') : null
+    const takeoff = upperArc?.getPointAtLength(0)
+    const arrival = upperArc?.getPointAtLength(upperArc.getTotalLength())
     let inView = false
-    let playingView = false
-    let stop: (() => void) | undefined
+    let glintsInView = false
+    let cardInView = false
+    let stopGlints: (() => void) | undefined
+    let stopCard: (() => void) | undefined
+
+    function pointInView(point: DOMPoint | undefined, margin: number) {
+      if (!pan || !point) return true
+      const matrix = svg?.getScreenCTM()
+      if (!matrix) return false
+      const { x, y } = point.matrixTransform(matrix)
+      const bounds = pan.getBoundingClientRect()
+      return x > bounds.left + margin && x < bounds.right - margin && y > bounds.top && y < bounds.bottom
+    }
 
     const sync = () => {
       const visible = inView && !document.hidden && !preference.matches && svg.getBoundingClientRect().width > 0
-      if (visible === playingView) return
-      playingView = visible
-      stop?.()
-      stop = visible ? animateGlints(svg, layer, cues, id, compact) : undefined
+      const showGlints = visible && pointInView(midpoint, 20)
+      if (showGlints !== glintsInView) {
+        glintsInView = showGlints
+        stopGlints?.()
+        const lights = transfersMemory ? motionCues.filter(cue => cue.edge !== 'memory-employee') : motionCues
+        stopGlints = showGlints ? animateGlints(svg, layer, lights, id, compact) : undefined
+      }
+      // Let a reader pan to both ends of the route before playing it in the enlarged diagram.
+      const showCard = visible && transfersMemory && pointInView(takeoff, 26) && pointInView(arrival, 32)
+      if (showCard !== cardInView) {
+        cardInView = showCard
+        stopCard?.()
+        stopCard = showCard ? animateMemoryCard(svg, transferLayer, compact) : undefined
+      }
     }
 
     const intersection = new IntersectionObserver(([entry]) => {
@@ -309,22 +346,26 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
     const resize = new ResizeObserver(sync)
     intersection.observe(svg)
     resize.observe(svg)
+    if (pan) resize.observe(pan)
+    pan?.addEventListener('scroll', sync, { passive: true })
     preference.addEventListener('change', sync)
     document.addEventListener('visibilitychange', sync)
     return () => {
       intersection.disconnect()
       resize.disconnect()
+      pan?.removeEventListener('scroll', sync)
       preference.removeEventListener('change', sync)
       document.removeEventListener('visibilitychange', sync)
-      stop?.()
+      stopGlints?.()
+      stopCard?.()
     }
-  }, [active, compact, cues, id, overview])
+  }, [active, compact, id, motionCues, overview, replay, transfersMemory])
 
   return <svg ref={graphic} className={`how-it-graphic how-it-graphic-${compact ? 'compact' : 'wide'} memory-stream`}
     viewBox={layout.viewBox} data-frame={overview ? 'overview' : compact ? 'compact' : 'wide'}
     role="img" aria-labelledby={`${id}-title ${id}-description`} focusable="false">
     <title id={`${id}-title`}>Inside project memory</title>
-    <desc id={`${id}-description`}>Brainoid IO holds the connected knowledge library on your Mac and exchanges context with Auto-Memory. Brainoid IO connects directly to an AI Employee. Auto-Memory independently supplies relevant context to the employee, which works in an isolated virtual computer. The four example applications are Email Assistant, 24/7 IT Monitoring, Customer Service and Co-Scientist.</desc>
+    <desc id={`${id}-description`}>Brainoid IO holds the connected knowledge library on your Mac and exchanges context with Auto-Memory. The lower route shows information moving in both directions between Brainoid IO and an AI Employee. Auto-Memory independently supplies relevant context to the employee, which works in an isolated virtual computer. The four example applications are Email Assistant, 24/7 IT Monitoring, Customer Service and Co-Scientist.</desc>
     <defs>{layout.routes.map(route => <radialGradient key={route.name} id={`${id}-${route.name}-carrier`} cx="30%" cy="26%" r="72%">
       <stop offset="0" stopColor="#fff8e9"/>
       <stop offset=".44" stopColor={route.color}/>
@@ -348,6 +389,7 @@ export function MemoryStreamGraphic({ step, active, compact = false, overview = 
       <VirtualComputer focused={employeeFocused} position={layout.employee} overview={overview}/>
     </g>
     <g className="stream-glints" ref={glints} aria-hidden="true" pointerEvents="none"/>
+    <g ref={transfer} aria-hidden="true" pointerEvents="none"/>
     <g className="stream-labels" aria-hidden="true">
       <g data-label="memory" data-focus={memoryFocused || undefined} opacity={labelOpacity(memoryFocused)}>
         <Label value="Auto-Memory" at={compact ? [150, 25] : [515, 27]} size={compact ? 15 : 23} centered/>

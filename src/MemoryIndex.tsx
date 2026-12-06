@@ -4,7 +4,7 @@ import { randomSource } from './particles/random'
 type Position = readonly [number, number, number]
 type GrainBed = { x: number; y: number; width: number; rise: number; height: number }
 
-export const memoryIndexPorts = { request: [-49, 2], delivery: [40, -12], recall: [-11.5, -21.9] } as const
+export const memoryIndexPorts = { request: [-42, -28], delivery: [45, -19], recall: [-11.5, -21.9] } as const
 
 const standingFace = 'M-62 -12 Q-62 -16 -57 -19 L-15 -42 Q-9 -45 -9 -39 V-9 Q-9 -5 -14 -2 L-56 22 Q-62 26 -62 20 Z'
 const standingRim = 'M-61 -12 Q-61 -16 -56 -18 L-15 -41 Q-10 -43 -10 -39'
@@ -48,6 +48,92 @@ function GrainBed({ pattern, color }: { pattern: ReturnType<typeof texture>; col
   </g>
 }
 
+export function animateMemoryCard(svg: SVGSVGElement, layer: SVGGElement, compact: boolean) {
+  const source = svg.querySelector<SVGGElement>('[data-memory-leaf="selected"]')
+  const route = svg.querySelector<SVGPathElement>('[data-edge="memory-employee"]')
+  const receiver = svg.querySelector<SVGGElement>('[data-node="employee"]')
+  const rootMatrix = svg.getScreenCTM()?.inverse()
+  const sourceMatrix = source?.getScreenCTM()
+  const receiverMatrix = receiver?.getScreenCTM()
+  const length = route?.getTotalLength() ?? 0
+  if (!source || !route || !rootMatrix || !sourceMatrix || !receiverMatrix || length < 1) return
+
+  const box = source.getBBox()
+  const center = new DOMPoint(box.x + box.width / 2, box.y + box.height / 2)
+  const origin = rootMatrix.multiply(sourceMatrix)
+  const start = center.matrixTransform(origin)
+  const end = new DOMPoint(0, -1).matrixTransform(rootMatrix.multiply(receiverMatrix))
+  const startTilt = Math.atan2(origin.b, origin.a) * 180 / Math.PI
+  const widthScale = Math.hypot(origin.a, origin.b)
+  const heightScale = Math.hypot(origin.c, origin.d)
+  const travelScale = widthScale * (compact ? .76 : .62)
+  const card = source.cloneNode(true) as SVGGElement
+  card.removeAttribute('class')
+  card.removeAttribute('data-memory-leaf')
+  card.querySelector('[data-memory-anchor]')?.remove()
+  card.setAttribute('data-memory-transfer', '')
+  card.querySelectorAll<SVGElement>('.memory-index-selected-face, .memory-index-selected-grains, .memory-index-selected-rim')
+    .forEach(item => { item.style.opacity = '1' })
+
+  const pointAt = (distance: number) => route.getPointAtLength(distance)
+  function place(x: number, y: number, scaleX: number, scaleY: number, tilt: number, opacity = 1) {
+    card.setAttribute('transform', `translate(${x} ${y}) rotate(${tilt}) scale(${scaleX} ${scaleY}) translate(${-center.x} ${-center.y})`)
+    card.setAttribute('opacity', String(opacity))
+  }
+  function routeTilt(distance: number) {
+    const before = pointAt(Math.max(0, distance - 2))
+    const after = pointAt(Math.min(length, distance + 2))
+    const degrees = Math.atan2(after.y - before.y, after.x - before.x) * 180 / Math.PI
+    return Math.max(-9, Math.min(16, degrees * .26))
+  }
+  const ease = (value: number) => value * value * (3 - 2 * value)
+  const between = (from: number, to: number, fraction: number) => from + (to - from) * fraction
+  const entry = pointAt(0)
+  const exit = pointAt(length)
+  const entryTilt = routeTilt(0)
+  const exitTilt = routeTilt(length)
+  const extractDuration = 390
+  const travelDuration = 1040
+  const settleDuration = 290
+  const started = performance.now()
+  const previousVisibility = source.style.visibility
+  let frame = 0
+
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    card.remove()
+    source.style.visibility = previousVisibility
+  }
+  function paint(now: number) {
+    const elapsed = Math.max(0, now - started)
+    if (elapsed < extractDuration) {
+      const t = ease(elapsed / extractDuration)
+      const lift = (compact ? 5 : 13) * Math.sin(Math.PI * t)
+      place(between(start.x, entry.x, t), between(start.y, entry.y, t) - lift,
+        between(widthScale, travelScale, t), between(heightScale, travelScale, t), between(startTilt, entryTilt, t))
+    } else if (elapsed < extractDuration + travelDuration) {
+      const distance = length * (elapsed - extractDuration) / travelDuration
+      const point = pointAt(distance)
+      place(point.x, point.y, travelScale, travelScale, routeTilt(distance))
+    } else if (elapsed < extractDuration + travelDuration + settleDuration) {
+      const t = ease((elapsed - extractDuration - travelDuration) / settleDuration)
+      const scale = travelScale * (1 - .86 * t)
+      place(between(exit.x, end.x, t), between(exit.y, end.y, t), scale, scale, exitTilt + t * 12,
+        Math.min(1, (1 - t) * 2))
+    } else {
+      stop()
+      return
+    }
+    frame = requestAnimationFrame(paint)
+  }
+
+  place(start.x, start.y, widthScale, heightScale, startTilt)
+  layer.append(card)
+  source.style.visibility = 'hidden'
+  frame = requestAnimationFrame(paint)
+  return stop
+}
+
 export function MemoryIndex({ position: [x, y, scale], focused, overview }: {
   position: Position; focused: boolean; overview: boolean;
 }) {
@@ -77,7 +163,7 @@ export function MemoryIndex({ position: [x, y, scale], focused, overview }: {
       </linearGradient>
     </defs>
     {leaves.slice(0, 3).map(standingLeaf)}
-    <g transform={`translate(${deliveryX} ${deliveryY})`}>
+    <g transform="translate(40 -12)">
       <g className="memory-index-selected" data-memory-leaf="selected">
         <path d={selectedFace} transform="translate(.9 2)" fill="#122525" stroke="#4a7974" strokeWidth=".6"/>
         <path className="memory-index-selected-face" d={selectedFace} fill={`url(#${selectedShade})`} stroke="#7eb9b2" strokeWidth=".85"/>
